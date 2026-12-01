@@ -1,6 +1,7 @@
 package main
 
 import (
+	notifyserv "chatflow/gen/notify_service/v1"
 	"chatflow/services/chat/internal/config"
 	hub2 "chatflow/services/chat/internal/hub"
 	"chatflow/services/chat/internal/kafka"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -34,7 +36,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
 
 	config.InitConfig()
 
@@ -52,28 +54,48 @@ func main() {
 	}
 	defer authConn.Close()
 
-	client, err := kgo.NewClient(kgo.SeedBrokers(fmt.Sprintf("%s:%s", config.KafkaHost(), config.KafkaPort())))
+	notifyConn, err := grpc.NewClient(config.NotificationsGRPCAddress(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer notifyConn.Close()
+
+	client, err := kgo.NewClient(
+		kgo.SeedBrokers(net.JoinHostPort(config.KafkaHost(), config.KafkaPort())),
+		kgo.DefaultProduceTopic(config.KafkaTopic()),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer client.Close()
 	defer func() {
-		_ = client.Flush(ctx)
+		flushCtx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		_ = client.Flush(flushCtx)
 	}()
-
-	if err = client.Ping(ctx); err != nil {
-		log.Fatal(err)
-	}
 
 	kafkaClient := kafka.NewClient(client)
 	service := service2.New(repository, authConn, kafkaClient)
 
 	admin := kafka.NewAdmin(kafkaClient)
-	if err = admin.InitTopic(ctx, config.KafkaTopic(), defaultPartitions); err != nil && errors.Is(err, kerr.TopicAlreadyExists) {
+	if err = admin.InitTopic(ctx, config.KafkaTopic(), defaultPartitions); err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
 		log.Fatal(err)
 	}
 
-	server, err := server2.New(service, hub)
+	grpcListener, err := net.Listen("tcp", ":"+config.GRPCPort())
+	if err != nil {
+		log.Fatal(err)
+	}
+	grpcServer := grpc.NewServer()
+	notifyserv.RegisterNotifyDeliveryServiceServer(grpcServer, hub)
+	defer grpcServer.Stop()
+	go func() {
+		if err := grpcServer.Serve(grpcListener); err != nil {
+			errCh <- err
+		}
+	}()
+
+	server, err := server2.New(service, hub, server2.WithNotifications(notifyserv.NewNotifyServiceClient(notifyConn)))
 	if err != nil {
 		log.Fatal(err)
 	}

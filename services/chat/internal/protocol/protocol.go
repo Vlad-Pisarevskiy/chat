@@ -21,8 +21,13 @@ const (
 )
 
 const (
-	NotificationType = "notification"
+	NotificationType    = "notification"
+	NotificationAckType = "notification_ack"
 )
+
+type NotificationAck struct {
+	MessageID int64 `json:"message_id"`
+}
 
 type Data struct {
 	Type    string          `json:"type"`

@@ -5,15 +5,39 @@ package notify_service.v1;
 option go_package = "chatflow/gen/notify_service/v1;notifyservicev1";
 
 service NotifyService {
+  rpc CheckNotify(CheckNotifyRequest) returns (CheckNotifyResponse);
+  rpc AckNotify(AckNotifyRequest) returns (AckNotifyResponse);
+}
+
+service NotifyDeliveryService {
   rpc SendNotify(NotifyRequest) returns (NotifyResponse);
 }
 
-message NotifyRequest{
+message CheckNotifyRequest{
   int64 userID = 1;
-  string title = 2;
-  string preview = 3;
 }
 
-message NotifyResponse{
-  bool send = 1;
+message CheckNotifyResponse {
+  repeated Notification notifications = 1;
+}
+
+message AckNotifyRequest {
+  int64 userID = 1;
+  int64 message_id = 2;
+}
+
+message AckNotifyResponse {}
+
+message NotifyRequest{
+  int64 userID = 1;
+  Notification notification = 2;
+}
+
+message NotifyResponse {}
+
+message Notification {
+  int64 message_id = 1;
+  int64 chat_id = 2;
+  string title = 3;
+  string preview = 4;
 }

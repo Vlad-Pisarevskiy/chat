@@ -1,6 +1,7 @@
 package server
 
 import (
+	notifyserv "chatflow/gen/notify_service/v1"
 	"chatflow/services/chat"
 	errors1 "chatflow/services/chat/internal/app-errors"
 	"chatflow/services/chat/internal/hub"
@@ -22,14 +23,22 @@ import (
 )
 
 type Server struct {
-	upgrader    websocket.Upgrader
-	service     *service.Service
-	hub         *hub.Hub
-	readBuffer  int
-	writeBuffer int
+	upgrader      websocket.Upgrader
+	service       *service.Service
+	hub           *hub.Hub
+	readBuffer    int
+	writeBuffer   int
+	notifications notifyserv.NotifyServiceClient
 }
 
 type Option func(*Server) error
+
+func WithNotifications(client notifyserv.NotifyServiceClient) Option {
+	return func(s *Server) error {
+		s.notifications = client
+		return nil
+	}
+}
 
 func WithReadBuffer(size int) Option {
 
@@ -414,7 +423,7 @@ func (s *Server) Run(c *gin.Context) {
 		return
 	}
 
-	sess := newSession(c.GetInt(userIdKey), conn, s.hub, s.service)
+	sess := newSession(c.GetInt(userIdKey), conn, s.hub, s.service, s.notifications)
 	sess.handle()
 }
 

@@ -4,6 +4,11 @@ services:
     hostname: kafka
     ports:
       - "9092:9092"                 # EXTERNAL: для программ на твоей машине
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     environment:
       # --- KRaft: этот узел одновременно брокер (хранит данные) и контроллер (хранит метаданные) ---
       KAFKA_NODE_ID: 1

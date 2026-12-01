@@ -66,6 +66,9 @@
     <label for="login">Логин</label>
     <input id="login" type="text" required autocomplete="username">
 
+    <label for="email">Email для уведомлений (необязательно)</label>
+    <input id="email" type="email" maxlength="254" autocomplete="email">
+
     <label for="password">Пароль</label>
     <input id="password" type="password" required minlength="8" autocomplete="new-password">
 
@@ -78,7 +81,6 @@
 </main>
 
 <script>
-// POST /auth/register {name, login, password} -> 200 с пустым телом при успехе
 "use strict";
 
 const form = document.getElementById("form");
@@ -101,6 +103,7 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         name: document.getElementById("name").value.trim(),
         login: document.getElementById("login").value.trim(),
+        email: document.getElementById("email").value.trim(),
         password: document.getElementById("password").value,
       }),
     });

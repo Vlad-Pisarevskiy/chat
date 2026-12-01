@@ -19,6 +19,7 @@ type RegisterRequest struct {
 	Name     string `json:"name"`
 	Login    string `json:"login"`
 	Password string `json:"password"`
+	Email    string `json:"email"`
 }
 
 type LoginRequest struct {
@@ -51,6 +52,7 @@ func (h *Handler) UserByID(ctx context.Context, request *authserv.UserByIDReques
 		Id:    int64(user.ID),
 		Login: user.Login,
 		Name:  user.Name,
+		Email: user.Email,
 	}, nil
 }
 
@@ -117,9 +119,14 @@ func (h *Handler) Register(c *gin.Context) {
 		Name:     registerRequest.Name,
 		Login:    registerRequest.Login,
 		Password: registerRequest.Password,
+		Email:    registerRequest.Email,
 	}
 
 	if err := h.service.RegisterUser(c.Request.Context(), request); err != nil {
+		if errors.Is(err, ErrInvalidEmail) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.Status(http.StatusBadRequest)
 		return
 	}

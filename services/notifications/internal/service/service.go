@@ -1,9 +1,13 @@
 package service
 
 import (
+	"context"
+	"errors"
+
 	"chatflow/services/notifications/internal/model"
 	"chatflow/services/notifications/internal/repository"
-	"context"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type Service struct {
@@ -11,45 +15,18 @@ type Service struct {
 }
 
 func NewService(db *repository.UnitOfWork) *Service {
-	return &Service{
-		uow: db}
+	return &Service{uow: db}
 }
 
 func (s *Service) SaveNotify(ctx context.Context, notify model.Notification) error {
-
 	return s.uow.Do(ctx, func(r repository.Repos) error {
-
-		_, err := r.Notify.SaveNotify(ctx, notify)
+		id, err := r.Notify.SaveNotify(ctx, notify)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-
-		mailTask := repository.OutboxTask{
-			Type:          "mail",
-			Status:        "pending",
-			ChatID:        notify.ChatID,
-			SenderID:      notify.SenderID,
-			RecipientsIDs: notify.RecipientsIDs,
-			Title:         notify.Title,
-			Preview:       notify.Preview,
-		}
-
-		websocketTask := repository.OutboxTask{
-			Type:          "mail",
-			Status:        "pending",
-			RecipientsIDs: notify.RecipientsIDs,
-			Title:         notify.Title,
-			Preview:       notify.Preview,
-		}
-
-		if err = r.Outbox.AddTask(ctx, mailTask); err != nil {
-			return err
-		}
-
-		if err = r.Outbox.AddTask(ctx, websocketTask); err != nil {
-			return err
-		}
-
-		return nil
+		return r.Outbox.AddTasks(ctx, id, notify)
 	})
 }

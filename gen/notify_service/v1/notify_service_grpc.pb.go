@@ -8,7 +8,6 @@ package notifyservicev1
 
 import (
 	context "context"
-
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
@@ -20,14 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	NotifyService_SendNotify_FullMethodName = "/notify_service.v1.NotifyService/SendNotify"
+	NotifyService_CheckNotify_FullMethodName = "/notify_service.v1.NotifyService/CheckNotify"
+	NotifyService_AckNotify_FullMethodName   = "/notify_service.v1.NotifyService/AckNotify"
 )
 
 // NotifyServiceClient is the client API for NotifyService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type NotifyServiceClient interface {
-	SendNotify(ctx context.Context, in *NotifyRequest, opts ...grpc.CallOption) (*NotifyResponse, error)
+	CheckNotify(ctx context.Context, in *CheckNotifyRequest, opts ...grpc.CallOption) (*CheckNotifyResponse, error)
+	AckNotify(ctx context.Context, in *AckNotifyRequest, opts ...grpc.CallOption) (*AckNotifyResponse, error)
 }
 
 type notifyServiceClient struct {
@@ -38,10 +39,20 @@ func NewNotifyServiceClient(cc grpc.ClientConnInterface) NotifyServiceClient {
 	return &notifyServiceClient{cc}
 }
 
-func (c *notifyServiceClient) SendNotify(ctx context.Context, in *NotifyRequest, opts ...grpc.CallOption) (*NotifyResponse, error) {
+func (c *notifyServiceClient) CheckNotify(ctx context.Context, in *CheckNotifyRequest, opts ...grpc.CallOption) (*CheckNotifyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(NotifyResponse)
-	err := c.cc.Invoke(ctx, NotifyService_SendNotify_FullMethodName, in, out, cOpts...)
+	out := new(CheckNotifyResponse)
+	err := c.cc.Invoke(ctx, NotifyService_CheckNotify_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *notifyServiceClient) AckNotify(ctx context.Context, in *AckNotifyRequest, opts ...grpc.CallOption) (*AckNotifyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AckNotifyResponse)
+	err := c.cc.Invoke(ctx, NotifyService_AckNotify_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +63,8 @@ func (c *notifyServiceClient) SendNotify(ctx context.Context, in *NotifyRequest,
 // All implementations must embed UnimplementedNotifyServiceServer
 // for forward compatibility.
 type NotifyServiceServer interface {
-	SendNotify(context.Context, *NotifyRequest) (*NotifyResponse, error)
+	CheckNotify(context.Context, *CheckNotifyRequest) (*CheckNotifyResponse, error)
+	AckNotify(context.Context, *AckNotifyRequest) (*AckNotifyResponse, error)
 	mustEmbedUnimplementedNotifyServiceServer()
 }
 
@@ -63,8 +75,11 @@ type NotifyServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedNotifyServiceServer struct{}
 
-func (UnimplementedNotifyServiceServer) SendNotify(context.Context, *NotifyRequest) (*NotifyResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SendNotify not implemented")
+func (UnimplementedNotifyServiceServer) CheckNotify(context.Context, *CheckNotifyRequest) (*CheckNotifyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckNotify not implemented")
+}
+func (UnimplementedNotifyServiceServer) AckNotify(context.Context, *AckNotifyRequest) (*AckNotifyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AckNotify not implemented")
 }
 func (UnimplementedNotifyServiceServer) mustEmbedUnimplementedNotifyServiceServer() {}
 func (UnimplementedNotifyServiceServer) testEmbeddedByValue()                       {}
@@ -87,20 +102,38 @@ func RegisterNotifyServiceServer(s grpc.ServiceRegistrar, srv NotifyServiceServe
 	s.RegisterService(&NotifyService_ServiceDesc, srv)
 }
 
-func _NotifyService_SendNotify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(NotifyRequest)
+func _NotifyService_CheckNotify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckNotifyRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(NotifyServiceServer).SendNotify(ctx, in)
+		return srv.(NotifyServiceServer).CheckNotify(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: NotifyService_SendNotify_FullMethodName,
+		FullMethod: NotifyService_CheckNotify_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NotifyServiceServer).SendNotify(ctx, req.(*NotifyRequest))
+		return srv.(NotifyServiceServer).CheckNotify(ctx, req.(*CheckNotifyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NotifyService_AckNotify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AckNotifyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotifyServiceServer).AckNotify(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotifyService_AckNotify_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotifyServiceServer).AckNotify(ctx, req.(*AckNotifyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -113,8 +146,114 @@ var NotifyService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*NotifyServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "CheckNotify",
+			Handler:    _NotifyService_CheckNotify_Handler,
+		},
+		{
+			MethodName: "AckNotify",
+			Handler:    _NotifyService_AckNotify_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "proto/notify_service/v1/notify_service.proto",
+}
+
+const (
+	NotifyDeliveryService_SendNotify_FullMethodName = "/notify_service.v1.NotifyDeliveryService/SendNotify"
+)
+
+// NotifyDeliveryServiceClient is the client API for NotifyDeliveryService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type NotifyDeliveryServiceClient interface {
+	SendNotify(ctx context.Context, in *NotifyRequest, opts ...grpc.CallOption) (*NotifyResponse, error)
+}
+
+type notifyDeliveryServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewNotifyDeliveryServiceClient(cc grpc.ClientConnInterface) NotifyDeliveryServiceClient {
+	return &notifyDeliveryServiceClient{cc}
+}
+
+func (c *notifyDeliveryServiceClient) SendNotify(ctx context.Context, in *NotifyRequest, opts ...grpc.CallOption) (*NotifyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotifyResponse)
+	err := c.cc.Invoke(ctx, NotifyDeliveryService_SendNotify_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NotifyDeliveryServiceServer is the server API for NotifyDeliveryService service.
+// All implementations must embed UnimplementedNotifyDeliveryServiceServer
+// for forward compatibility.
+type NotifyDeliveryServiceServer interface {
+	SendNotify(context.Context, *NotifyRequest) (*NotifyResponse, error)
+	mustEmbedUnimplementedNotifyDeliveryServiceServer()
+}
+
+// UnimplementedNotifyDeliveryServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedNotifyDeliveryServiceServer struct{}
+
+func (UnimplementedNotifyDeliveryServiceServer) SendNotify(context.Context, *NotifyRequest) (*NotifyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendNotify not implemented")
+}
+func (UnimplementedNotifyDeliveryServiceServer) mustEmbedUnimplementedNotifyDeliveryServiceServer() {}
+func (UnimplementedNotifyDeliveryServiceServer) testEmbeddedByValue()                               {}
+
+// UnsafeNotifyDeliveryServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to NotifyDeliveryServiceServer will
+// result in compilation errors.
+type UnsafeNotifyDeliveryServiceServer interface {
+	mustEmbedUnimplementedNotifyDeliveryServiceServer()
+}
+
+func RegisterNotifyDeliveryServiceServer(s grpc.ServiceRegistrar, srv NotifyDeliveryServiceServer) {
+	// If the following call panics, it indicates UnimplementedNotifyDeliveryServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&NotifyDeliveryService_ServiceDesc, srv)
+}
+
+func _NotifyDeliveryService_SendNotify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NotifyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotifyDeliveryServiceServer).SendNotify(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotifyDeliveryService_SendNotify_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotifyDeliveryServiceServer).SendNotify(ctx, req.(*NotifyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// NotifyDeliveryService_ServiceDesc is the grpc.ServiceDesc for NotifyDeliveryService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var NotifyDeliveryService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "notify_service.v1.NotifyDeliveryService",
+	HandlerType: (*NotifyDeliveryServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
 			MethodName: "SendNotify",
-			Handler:    _NotifyService_SendNotify_Handler,
+			Handler:    _NotifyDeliveryService_SendNotify_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

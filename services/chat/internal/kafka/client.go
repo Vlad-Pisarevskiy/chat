@@ -14,6 +14,7 @@ type Client struct {
 }
 
 type Notification struct {
+	MessageID     int    `json:"message_id"`
 	ChatID        int    `json:"chat_id"`
 	SenderID      int    `json:"sender_id"`
 	RecipientsIDs []int  `json:"recipients_ids"`

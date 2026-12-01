@@ -402,6 +402,20 @@
     border-radius: 4px;
   }
 
+  #notifications {
+    padding: 8px 16px;
+    border-bottom: 1px solid #e4e2e2;
+    font-size: 14px;
+  }
+  #notifications summary { cursor: pointer; }
+  #notification-list {
+    max-height: 8rem;
+    margin: 4px 0 0;
+    padding-left: 20px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+
   [hidden] {
     display: none !important;
   }
@@ -492,6 +506,10 @@
     <button type="button" id="logout">Выйти из аккаунта</button>
   </header>
 
+  <details id="notifications" hidden>
+    <summary>Уведомления</summary>
+    <ul id="notification-list" aria-live="polite"></ul>
+  </details>
   <ol id="messages" hidden></ol>
   <p id="placeholder">Выберите чат слева, чтобы начать переписку</p>
 
@@ -651,6 +669,9 @@ const groupsTitleEl = document.getElementById("groups-title");
 const channelsEl = document.getElementById("channels");
 const channelsTitleEl = document.getElementById("channels-title");
 const messagesEl = document.getElementById("messages");
+const notificationsEl = document.getElementById("notifications");
+const notificationList = document.getElementById("notification-list");
+const seenNotifications = new Set();
 const placeholderEl = document.getElementById("placeholder");
 const formEl = document.getElementById("form");
 const textEl = document.getElementById("text");
@@ -1151,12 +1172,30 @@ function receive(raw) {
   const payload = frame.payload || {};
 
   if (frame.type === "message") onMessage(payload);
+  else if (frame.type === "notification") onNotification(payload);
   else if (frame.type === "ack") onAck(payload);
   else if (frame.type === "presence") onPresence(payload);
   else if (frame.type === "error") onError(payload);
   else if (frame.type === "chat_added") onChatAdded(payload);
   else if (frame.type === "chat_removed") removeChat(payload.chat_id);
   else if (frame.type === "chat_cleared") clearChat(payload.chat_id, Number(payload.up_to_message_id));
+}
+
+function onNotification(payload) {
+  const id = payload.message_id;
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+
+  if (!seenNotifications.has(id)) {
+    seenNotifications.add(id);
+    const item = document.createElement("li");
+    item.textContent = payload.title + " — " + payload.preview;
+    notificationList.prepend(item);
+    notificationsEl.hidden = false;
+    notificationsEl.open = true;
+  }
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "notification_ack", payload: { message_id: id } }));
+  }
 }
 
 function onMessage(payload) {

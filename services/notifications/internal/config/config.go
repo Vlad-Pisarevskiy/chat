@@ -22,15 +22,45 @@ func InitConfig() {
 }
 
 func SmtpPort() string {
-	return os.Getenv("SMTP_PORT")
+	if port := os.Getenv("SMTP_PORT"); port != "" {
+		return port
+	}
+	return "1025"
 }
 
-func Port() string {
-	return os.Getenv("PORT")
+func GRPCPort() string {
+	if port := os.Getenv("GRPC_PORT"); port != "" {
+		return port
+	}
+	return "50053"
+}
+
+func ChatGRPCAddress() string {
+	if address := os.Getenv("CHAT_GRPC_ADDR"); address != "" {
+		return address
+	}
+	return "localhost:50052"
+}
+
+func AuthGRPCAddress() string {
+	if address := os.Getenv("AUTH_GRPC_ADDR"); address != "" {
+		return address
+	}
+	return "localhost:50051"
 }
 
 func SmtpHost() string {
-	return os.Getenv("SMTP_HOST")
+	if host := os.Getenv("SMTP_HOST"); host != "" {
+		return host
+	}
+	return "localhost"
+}
+
+func SmtpFrom() string {
+	if from := os.Getenv("SMTP_FROM"); from != "" {
+		return from
+	}
+	return "sender@example.com"
 }
 
 func KafkaTopic() string {

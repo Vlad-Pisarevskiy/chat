@@ -1,104 +1,72 @@
-package main
+package worker
 
 import (
+	"context"
+	"errors"
+	"log"
+	"time"
+
+	authserv "chatflow/gen/auth_service/v1"
 	notifyserv "chatflow/gen/notify_service/v1"
 	"chatflow/services/notifications/internal/repository"
-	"context"
-	"fmt"
-	"log"
+
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type Worker struct {
 	mail          *Mail
-	notifications notifyserv.NotifyServiceClient
+	users         authserv.UserServiceClient
+	notifications notifyserv.NotifyDeliveryServiceClient
 	outbox        *repository.OutboxRepository
-	db            *repository.MissingReposiroty
 }
 
-func NewWorker(db *repository.OutboxRepository, mail *Mail) *Worker {
-
-	return &Worker{
-		outbox: db,
-		mail:   mail,
-	}
+func NewWorker(outbox *repository.OutboxRepository, mail *Mail, users authserv.UserServiceClient, notifications notifyserv.NotifyDeliveryServiceClient) *Worker {
+	return &Worker{mail: mail, users: users, notifications: notifications, outbox: outbox}
 }
 
 func (w *Worker) Run(ctx context.Context) error {
-
-	for {
-
-		tasks, err := w.outbox.GetTasks(ctx)
-		if err != nil {
-			return err
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		task, err := w.outbox.NextTask(ctx)
+		switch {
+		case err == nil:
+			taskCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := w.process(taskCtx, task)
+			cancel()
+			if err != nil {
+				log.Printf("notification task %d: %v", task.ID, err)
+			}
+			continue
+		case !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil:
+			log.Printf("notification outbox: %v", err)
 		}
-
-		go func() {
-			err = w.Process(ctx, tasks)
-		}()
-	}
-}
-
-func (w *Worker) Process(ctx context.Context, tasks []repository.TaskFromDB) error {
-
-	for _, task := range tasks {
-		switch task.Type {
-		case "mail":
-
-			for _, _ = range task.RecipientsIDs {
-				if err := w.mail.Send(task.Title, task.Preview); err != nil {
-					log.Println(err)
-
-					if err = w.outbox.ChangeStatus(ctx, task.ID, "failed"); err != nil {
-						log.Println(err)
-					}
-				}
-			}
-
-		case "websocket":
-
-			if err := w.Send(ctx, task); err != nil {
-				log.Println(err)
-
-				if err = w.outbox.ChangeStatus(ctx, task.ID, "failed"); err != nil {
-					log.Println(err)
-				}
-			}
-
-		default:
-			fmt.Printf("Unknown type of task %d", task.ID)
-			if err := w.outbox.ChangeStatus(ctx, task.ID, "failed"); err != nil {
-				log.Println(err)
-			}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
 		}
 	}
-
-	return nil
+	return ctx.Err()
 }
 
-func (w *Worker) Send(ctx context.Context, task repository.TaskFromDB) error {
-	for _, recipient := range task.RecipientsIDs {
-
-		resp, err := w.notifications.SendNotify(ctx, &notifyserv.NotifyRequest{
-			UserID:  int64(recipient),
-			Title:   task.Title,
-			Preview: task.Preview,
+func (w *Worker) process(ctx context.Context, task *repository.OutboxTask) error {
+	if task.Type == "websocket" {
+		_, err := w.notifications.SendNotify(ctx, &notifyserv.NotifyRequest{
+			UserID: task.RecipientID, Notification: &task.Notification,
 		})
-
-		if err != nil {
-			return err
-		}
-
-		if resp.Send {
-			if err = w.outbox.ChangeStatus(ctx, task.ID, "delivered"); err != nil {
-				return err
-			}
-		} else {
-			if err = w.outbox.ChangeStatus(ctx, task.ID, "missed"); err != nil {
-				return err
-			}
-			w.outbox.ChangeStatus()
-		}
+		return err
 	}
 
-	return nil
+	user, err := w.users.UserByID(ctx, &authserv.UserByIDRequest{Id: task.RecipientID})
+	if err != nil && status.Code(err) != codes.NotFound {
+		return err
+	}
+	if email := user.GetEmail(); email != "" {
+		if err := w.mail.Send(ctx, email, task.Notification.Title, task.Notification.Preview); err != nil {
+			return err
+		}
+	}
+	return w.outbox.CompleteMail(ctx, task.ID)
 }

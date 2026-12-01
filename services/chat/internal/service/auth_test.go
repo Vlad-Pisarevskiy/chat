@@ -41,7 +41,7 @@ func TestCheckTokenAuthResponse(t *testing.T) {
 		{name: "auth unavailable", rpcErr: status.Error(codes.Unavailable, "offline")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := New(nil, authConnection{err: tc.rpcErr})
+			s := New(nil, authConnection{err: tc.rpcErr}, nil)
 			id, err := s.CheckToken(context.Background(), "token")
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
@@ -68,7 +68,7 @@ func TestCreateGroupValidatesMembersThroughAuth(t *testing.T) {
 		{name: "auth unavailable", rpcErr: status.Error(codes.Unavailable, "offline")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := New(nil, authConnection{err: tc.rpcErr})
+			s := New(nil, authConnection{err: tc.rpcErr}, nil)
 			_, err := s.CreateGroup(context.Background(), GroupCreate{Name: "group", OwnerID: 1, Members: []int{42}})
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
@@ -82,7 +82,7 @@ func TestCreateGroupValidatesMembersThroughAuth(t *testing.T) {
 }
 
 func TestDirectChatRejectsUnknownPeer(t *testing.T) {
-	s := New(nil, authConnection{err: status.Error(codes.NotFound, "user missing")})
+	s := New(nil, authConnection{err: status.Error(codes.NotFound, "user missing")}, nil)
 	_, _, err := s.GetOrCreateChat(context.Background(), 42, 1)
 	if !errors.Is(err, appErrors.ErrUserDoesntExist) {
 		t.Fatalf("got %v, want unknown user", err)

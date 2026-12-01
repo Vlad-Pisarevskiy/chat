@@ -3,90 +3,84 @@ package repository
 import (
 	"context"
 
+	notifyserv "chatflow/gen/notify_service/v1"
+	"chatflow/services/notifications/internal/model"
+
 	"github.com/jackc/pgx/v5"
 )
 
 type OutboxRepository struct {
 	tx DBTX
 }
+
 type OutboxTask struct {
-	Type          string
-	Status        string
-	ChatID        int
-	SenderID      int
-	RecipientsIDs []int
-	Title         string
-	Preview       string
-}
-
-type TaskFromDB struct {
-	ID            int    `db:"id"`
-	Type          string `db:"type"`
-	Status        string `db:"status"`
-	ChatID        int    `db:"chat_id"`
-	SenderID      int    `db:"sender_id"`
-	RecipientsIDs []int  `db:"recipients_ids"`
-	Title         string `db:"title"`
-	Preview       string `db:"preview"`
-}
-
-type Notification struct {
-	ID int
+	ID           int64
+	Type         string
+	RecipientID  int64
+	Notification notifyserv.Notification
 }
 
 func NewOutboxRepo(tx DBTX) *OutboxRepository {
 	return &OutboxRepository{tx: tx}
 }
 
-func (r *OutboxRepository) AddTask(ctx context.Context, task OutboxTask) error {
-
-	_, err := r.tx.Exec(ctx, `INSERT INTO outbox (type, done, chat_id, sender_id, recipients_ids, title, preview)
-									VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		task.Type,
-		task.Status,
-		task.ChatID,
-		task.SenderID,
-		task.RecipientsIDs,
-		task.Title,
-		task.Preview)
-
-	if err != nil {
-		return err
-	}
-
-	return nil
+func (r *OutboxRepository) AddTasks(ctx context.Context, id int, notification model.Notification) error {
+	_, err := r.tx.Exec(ctx, `
+		INSERT INTO outbox (notification_id, recipient_id, type, status)
+		SELECT $1, recipient, channel, 'pending'
+		FROM unnest($2::bigint[]) AS recipient
+		CROSS JOIN (VALUES ('mail'), ('websocket')) AS channels(channel)
+		WHERE recipient <> $3
+		ON CONFLICT (notification_id, recipient_id, type) DO NOTHING`,
+		id, notification.RecipientsIDs, notification.SenderID)
+	return err
 }
 
-func (r *OutboxRepository) GetTasks(ctx context.Context) ([]TaskFromDB, error) {
+func (r *OutboxRepository) NextTask(ctx context.Context) (*OutboxTask, error) {
+	var task OutboxTask
+	err := r.tx.QueryRow(ctx, `
+		UPDATE outbox o
+		SET next_attempt_at = now() + interval '30 seconds'
+		FROM notifications n
+		WHERE n.id = o.notification_id AND o.id = (
+			SELECT id FROM outbox
+			WHERE status = 'pending' AND notification_id IS NOT NULL AND next_attempt_at <= now()
+			ORDER BY next_attempt_at, id
+			LIMIT 1 FOR UPDATE SKIP LOCKED
+		)
+		RETURNING o.id, o.type, o.recipient_id, n.message_id, n.chat_id, n.title, n.preview`,
+	).Scan(&task.ID, &task.Type, &task.RecipientID, &task.Notification.MessageId,
+		&task.Notification.ChatId, &task.Notification.Title, &task.Notification.Preview)
+	return &task, err
+}
 
-	rows, err := r.tx.Query(ctx, `SELECT FROM outbox WHERE status = 'pending' LIMIT 50`)
+func (r *OutboxRepository) CompleteMail(ctx context.Context, id int64) error {
+	_, err := r.tx.Exec(ctx, `UPDATE outbox SET status = 'done' WHERE id = $1`, id)
+	return err
+}
+
+func (r *OutboxRepository) Pending(ctx context.Context, userID int64) ([]*notifyserv.Notification, error) {
+	rows, err := r.tx.Query(ctx, `
+		SELECT n.message_id, n.chat_id, n.title, n.preview
+		FROM outbox o JOIN notifications n ON n.id = o.notification_id
+		WHERE o.recipient_id = $1 AND o.type = 'websocket' AND o.status = 'pending'
+		ORDER BY o.id`, userID)
 	if err != nil {
 		return nil, err
 	}
-
-	tasks, err := pgx.CollectRows(rows, pgx.RowToStructByName[TaskFromDB])
-	if err != nil {
-		return nil, err
-	}
-
-	return tasks, nil
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*notifyserv.Notification, error) {
+		var notification notifyserv.Notification
+		err := row.Scan(&notification.MessageId, &notification.ChatId, &notification.Title, &notification.Preview)
+		return &notification, err
+	})
 }
 
-func (r *OutboxRepository) ChangeStatus(ctx context.Context, id int, status string) error {
-
-	_, err := r.tx.Exec(ctx, `UPDATE notifications
-								    SET status = $1 WHERE id = $2`, status, id)
-
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (r *OutboxRepository) FetchMissing(ctx context.Context, userID int) {
-
-	row := r.tx.QueryRow(ctx, `SELECT id FROM missing WHERE id = $1`, userID)
-
-	row.Scan()
+func (r *OutboxRepository) Ack(ctx context.Context, userID, messageID int64) error {
+	_, err := r.tx.Exec(ctx, `
+		UPDATE outbox o SET status = 'done'
+		FROM notifications n
+		WHERE n.id = o.notification_id AND n.message_id = $1
+		  AND o.recipient_id = $2 AND o.type = 'websocket' AND o.status = 'pending'`,
+		messageID, userID)
+	return err
 }

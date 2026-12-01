@@ -1,6 +1,7 @@
 package server
 
 import (
+	notifyserv "chatflow/gen/notify_service/v1"
 	errors1 "chatflow/services/chat/internal/app-errors"
 	"chatflow/services/chat/internal/hub"
 	"chatflow/services/chat/internal/protocol"
@@ -16,25 +17,25 @@ import (
 )
 
 type session struct {
-	userID     int
-	conn       *websocket.Conn
-	msgChan    chan protocol.Data
-	notifyChan chan bool
-	hub        *hub.Hub
-	service    *service.Service
-	ctx        context.Context
-	cancel     context.CancelFunc
+	userID        int
+	conn          *websocket.Conn
+	msgChan       chan protocol.Data
+	hub           *hub.Hub
+	service       *service.Service
+	ctx           context.Context
+	cancel        context.CancelFunc
+	notifications notifyserv.NotifyServiceClient
 }
 
-func newSession(userID int, conn *websocket.Conn, hub2 *hub.Hub, service2 *service.Service) *session {
+func newSession(userID int, conn *websocket.Conn, hub2 *hub.Hub, service2 *service.Service, notifications notifyserv.NotifyServiceClient) *session {
 
 	var sess = &session{
-		userID:     userID,
-		conn:       conn,
-		msgChan:    make(chan protocol.Data, msgBufferSize),
-		notifyChan: make(chan bool, msgBufferSize),
-		hub:        hub2,
-		service:    service2,
+		userID:        userID,
+		conn:          conn,
+		msgChan:       make(chan protocol.Data, msgBufferSize),
+		hub:           hub2,
+		service:       service2,
+		notifications: notifications,
 	}
 
 	sess.ctx, sess.cancel = context.WithCancel(context.Background())
@@ -44,7 +45,8 @@ func newSession(userID int, conn *websocket.Conn, hub2 *hub.Hub, service2 *servi
 
 func (s *session) handle() {
 
-	userConn, status := s.hub.Add(s.userID, s.conn, s.msgChan, s.notifyChan, s.ctx.Done())
+	userConn, status := s.hub.Add(s.userID, s.conn, s.msgChan, s.ctx.Done())
+
 	defer func() {
 		status = s.hub.RemoveConn(userConn)
 		if status == hub.StatusOffline {
@@ -70,8 +72,25 @@ func (s *session) handle() {
 	s.conn.SetReadLimit(readLimit)
 
 	go s.writer()
+	if s.notifications != nil {
+		go s.checkNotifications()
+	}
 
 	s.reader()
+}
+
+func (s *session) checkNotifications() {
+	ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
+	defer cancel()
+
+	response, err := s.notifications.CheckNotify(ctx, &notifyserv.CheckNotifyRequest{UserID: int64(s.userID)})
+	if err != nil {
+		slog.Warn("не удалось загрузить уведомления", "user", s.userID, "err", err)
+		return
+	}
+	for _, notification := range response.GetNotifications() {
+		s.enqueue(protocol.NotificationType, notification)
+	}
 }
 
 func (s *session) sendPresence(isOnline bool) {
@@ -125,6 +144,19 @@ func (s *session) dispatch(message []byte) {
 	switch data.Type {
 	case sendType:
 		s.handleSend(data.Payload)
+	case protocol.NotificationAckType:
+		var ack protocol.NotificationAck
+		if s.notifications == nil || json.Unmarshal(data.Payload, &ack) != nil || ack.MessageID <= 0 {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
+		defer cancel()
+		_, err := s.notifications.AckNotify(ctx, &notifyserv.AckNotifyRequest{
+			UserID: int64(s.userID), MessageId: ack.MessageID,
+		})
+		if err != nil {
+			slog.Warn("не удалось подтвердить уведомление", "user", s.userID, "err", err)
+		}
 	default:
 		s.sendError(emptyClientMsgID, errors1.ErrUnknownFrame)
 	}
@@ -241,14 +273,7 @@ func (s *session) writer() {
 		case msg := <-s.msgChan:
 			if err := s.write(msg); err != nil {
 				s.drop(err)
-				if msg.Type == protocol.NotificationType {
-					s.notifyChan <- false
-				}
 				return
-			}
-
-			if msg.Type == protocol.NotificationType {
-				s.notifyChan <- true
 			}
 
 		case <-ticker.C:

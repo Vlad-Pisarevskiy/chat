@@ -23,7 +23,7 @@ vet:
 	go vet ./...
 
 proto:
-	protoc --go_out=. --go_opt=module=chatflow --go-grpc_out=. --go-grpc_opt=module=chatflow proto/auth_service/v1/auth_service.proto
+	protoc --go_out=. --go_opt=module=chatflow --go-grpc_out=. --go-grpc_opt=module=chatflow proto/auth_service/v1/auth_service.proto proto/notify_service/v1/notify_service.proto
 
 test:
 	go test -race ./...

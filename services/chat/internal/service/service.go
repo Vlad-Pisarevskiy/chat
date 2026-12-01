@@ -12,6 +12,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -273,25 +274,53 @@ func (s *Service) SendMessage(ctx context.Context, message protocol.Send, from i
 		return nil, err
 	}
 
-	resp, err := s.users.UserByID(ctx, &auth.UserByIDRequest{Id: int64(msg.SenderID)})
-	if err != nil {
-		log.Println(err)
-		return &SentMessage{Message: msg, Recipients: recipients, Duplicate: duplicate}, nil
+	if !duplicate {
+		s.publishNotification(ctx, msg, recipients)
+	}
+	return &SentMessage{Message: msg, Recipients: recipients, Duplicate: duplicate}, nil
+}
+
+func (s *Service) publishNotification(ctx context.Context, msg *protocol.Message, recipients []int) {
+	if s.kafka == nil {
+		return
+	}
+	notifyRecipients := make([]int, 0, len(recipients))
+	for _, recipient := range recipients {
+		if recipient != msg.SenderID {
+			notifyRecipients = append(notifyRecipients, recipient)
+		}
+	}
+	if len(notifyRecipients) == 0 {
+		return
 	}
 
+	ctx = context.WithoutCancel(ctx)
+	userCtx, cancel := context.WithTimeout(ctx, time.Second)
+	resp, err := s.users.UserByID(userCtx, &auth.UserByIDRequest{Id: int64(msg.SenderID)})
+	cancel()
+	title := resp.GetName()
+	if err != nil || title == "" {
+		title = "Новое сообщение"
+	}
+	preview := []rune(msg.Body)
+	if len(preview) > maxCharsPerNotify {
+		preview = preview[:maxCharsPerNotify]
+	}
+	if len(preview) == 0 && msg.ImageID != 0 {
+		preview = []rune("Изображение")
+	}
 	notify := kafka.Notification{
+		MessageID:     msg.Id,
 		ChatID:        msg.ChatID,
 		SenderID:      msg.SenderID,
-		RecipientsIDs: recipients,
-		Title:         resp.Name,
-		Preview:       msg.Body[:maxCharsPerNotify],
+		RecipientsIDs: notifyRecipients,
+		Title:         title,
+		Preview:       string(preview),
 	}
 
 	if err = s.kafka.Send(ctx, notify); err != nil {
 		log.Println(err)
 	}
-
-	return &SentMessage{Message: msg, Recipients: recipients, Duplicate: duplicate}, nil
 }
 
 // SendImage сохраняет сообщение с картинкой. Результат устроен как у SendMessage.
@@ -302,6 +331,9 @@ func (s *Service) SendImage(ctx context.Context, message protocol.Send, image mo
 		return nil, err
 	}
 
+	if !duplicate {
+		s.publishNotification(ctx, msg, recipients)
+	}
 	return &SentMessage{Message: msg, Recipients: recipients, Duplicate: duplicate}, nil
 }
 

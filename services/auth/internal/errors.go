@@ -31,6 +31,7 @@ var (
 	ErrLongPassword        = newValidation("пароль слишком длинный")
 	ErrEmptyName           = newValidation("имя не указано")
 	ErrLongName            = newValidation("имя длиннее 50 символов")
+	ErrInvalidEmail        = newValidation("некорректный email")
 	ErrIncorrectData       = newValidation("некорректный запрос")
 	ErrIncorrectNameLength = newValidation("название должно быть от 1 до 50 символов")
 	ErrTooLongDescription  = newValidation("описание длиннее 255 символов")

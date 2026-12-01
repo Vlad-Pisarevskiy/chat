@@ -23,8 +23,8 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 
 func (r *Repository) RegisterUser(ctx context.Context, client User) error {
 
-	_, err := r.pool.Exec(ctx, "INSERT INTO users(name, login, password) VALUES ($1, $2, $3)",
-		client.Name, client.Login, client.Password)
+	_, err := r.pool.Exec(ctx, "INSERT INTO users(name, login, password, email) VALUES ($1, $2, $3, $4)",
+		client.Name, client.Login, client.Password, client.Email)
 	if err != nil {
 		// Два одновременных запроса с одним логином оба проходят LoginExists,
 		// второго останавливает только UNIQUE.
@@ -151,11 +151,12 @@ func (r *Repository) FindUserByID(ctx context.Context, id int) (*UserFromDB, err
 
 	var user UserFromDB
 
-	row := r.pool.QueryRow(ctx, "SELECT id, name, login FROM users WHERE id=$1", id)
+	row := r.pool.QueryRow(ctx, "SELECT id, name, login, email FROM users WHERE id=$1", id)
 	if err := row.Scan(
 		&user.ID,
 		&user.Name,
-		&user.Login); err != nil {
+		&user.Login,
+		&user.Email); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserDoesntExist
 		}

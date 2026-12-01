@@ -7,12 +7,11 @@
 package notifyservicev1
 
 import (
+	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
+	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
-
-	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
-	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
 
 const (
@@ -22,18 +21,193 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type CheckNotifyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserID        int64                  `protobuf:"varint,1,opt,name=userID,proto3" json:"userID,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckNotifyRequest) Reset() {
+	*x = CheckNotifyRequest{}
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckNotifyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckNotifyRequest) ProtoMessage() {}
+
+func (x *CheckNotifyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckNotifyRequest.ProtoReflect.Descriptor instead.
+func (*CheckNotifyRequest) Descriptor() ([]byte, []int) {
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *CheckNotifyRequest) GetUserID() int64 {
+	if x != nil {
+		return x.UserID
+	}
+	return 0
+}
+
+type CheckNotifyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notifications []*Notification        `protobuf:"bytes,1,rep,name=notifications,proto3" json:"notifications,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckNotifyResponse) Reset() {
+	*x = CheckNotifyResponse{}
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckNotifyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckNotifyResponse) ProtoMessage() {}
+
+func (x *CheckNotifyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckNotifyResponse.ProtoReflect.Descriptor instead.
+func (*CheckNotifyResponse) Descriptor() ([]byte, []int) {
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *CheckNotifyResponse) GetNotifications() []*Notification {
+	if x != nil {
+		return x.Notifications
+	}
+	return nil
+}
+
+type AckNotifyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserID        int64                  `protobuf:"varint,1,opt,name=userID,proto3" json:"userID,omitempty"`
+	MessageId     int64                  `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckNotifyRequest) Reset() {
+	*x = AckNotifyRequest{}
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckNotifyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckNotifyRequest) ProtoMessage() {}
+
+func (x *AckNotifyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckNotifyRequest.ProtoReflect.Descriptor instead.
+func (*AckNotifyRequest) Descriptor() ([]byte, []int) {
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AckNotifyRequest) GetUserID() int64 {
+	if x != nil {
+		return x.UserID
+	}
+	return 0
+}
+
+func (x *AckNotifyRequest) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+type AckNotifyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckNotifyResponse) Reset() {
+	*x = AckNotifyResponse{}
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckNotifyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckNotifyResponse) ProtoMessage() {}
+
+func (x *AckNotifyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckNotifyResponse.ProtoReflect.Descriptor instead.
+func (*AckNotifyResponse) Descriptor() ([]byte, []int) {
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{3}
+}
+
 type NotifyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserID        int64                  `protobuf:"varint,1,opt,name=userID,proto3" json:"userID,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Preview       string                 `protobuf:"bytes,3,opt,name=preview,proto3" json:"preview,omitempty"`
+	Notification  *Notification          `protobuf:"bytes,2,opt,name=notification,proto3" json:"notification,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NotifyRequest) Reset() {
 	*x = NotifyRequest{}
-	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[0]
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45,7 +219,7 @@ func (x *NotifyRequest) String() string {
 func (*NotifyRequest) ProtoMessage() {}
 
 func (x *NotifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[0]
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58,7 +232,7 @@ func (x *NotifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotifyRequest.ProtoReflect.Descriptor instead.
 func (*NotifyRequest) Descriptor() ([]byte, []int) {
-	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{0}
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *NotifyRequest) GetUserID() int64 {
@@ -68,30 +242,22 @@ func (x *NotifyRequest) GetUserID() int64 {
 	return 0
 }
 
-func (x *NotifyRequest) GetTitle() string {
+func (x *NotifyRequest) GetNotification() *Notification {
 	if x != nil {
-		return x.Title
+		return x.Notification
 	}
-	return ""
-}
-
-func (x *NotifyRequest) GetPreview() string {
-	if x != nil {
-		return x.Preview
-	}
-	return ""
+	return nil
 }
 
 type NotifyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Send          bool                   `protobuf:"varint,1,opt,name=send,proto3" json:"send,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NotifyResponse) Reset() {
 	*x = NotifyResponse{}
-	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[1]
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -103,7 +269,7 @@ func (x *NotifyResponse) String() string {
 func (*NotifyResponse) ProtoMessage() {}
 
 func (x *NotifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[1]
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -116,28 +282,105 @@ func (x *NotifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotifyResponse.ProtoReflect.Descriptor instead.
 func (*NotifyResponse) Descriptor() ([]byte, []int) {
-	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{1}
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *NotifyResponse) GetSend() bool {
+type Notification struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MessageId     int64                  `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	ChatId        int64                  `protobuf:"varint,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	Preview       string                 `protobuf:"bytes,4,opt,name=preview,proto3" json:"preview,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Notification) Reset() {
+	*x = Notification{}
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notification) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notification) ProtoMessage() {}
+
+func (x *Notification) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_notify_service_v1_notify_service_proto_msgTypes[6]
 	if x != nil {
-		return x.Send
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
 	}
-	return false
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Notification.ProtoReflect.Descriptor instead.
+func (*Notification) Descriptor() ([]byte, []int) {
+	return file_proto_notify_service_v1_notify_service_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Notification) GetMessageId() int64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+func (x *Notification) GetChatId() int64 {
+	if x != nil {
+		return x.ChatId
+	}
+	return 0
+}
+
+func (x *Notification) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Notification) GetPreview() string {
+	if x != nil {
+		return x.Preview
+	}
+	return ""
 }
 
 var File_proto_notify_service_v1_notify_service_proto protoreflect.FileDescriptor
 
 const file_proto_notify_service_v1_notify_service_proto_rawDesc = "" +
 	"\n" +
-	",proto/notify_service/v1/notify_service.proto\x12\x11notify_service.v1\"W\n" +
+	",proto/notify_service/v1/notify_service.proto\x12\x11notify_service.v1\",\n" +
+	"\x12CheckNotifyRequest\x12\x16\n" +
+	"\x06userID\x18\x01 \x01(\x03R\x06userID\"\\\n" +
+	"\x13CheckNotifyResponse\x12E\n" +
+	"\rnotifications\x18\x01 \x03(\v2\x1f.notify_service.v1.NotificationR\rnotifications\"I\n" +
+	"\x10AckNotifyRequest\x12\x16\n" +
+	"\x06userID\x18\x01 \x01(\x03R\x06userID\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\x03R\tmessageId\"\x13\n" +
+	"\x11AckNotifyResponse\"l\n" +
 	"\rNotifyRequest\x12\x16\n" +
-	"\x06userID\x18\x01 \x01(\x03R\x06userID\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
-	"\apreview\x18\x03 \x01(\tR\apreview\"$\n" +
-	"\x0eNotifyResponse\x12\x12\n" +
-	"\x04send\x18\x01 \x01(\bR\x04send2b\n" +
-	"\rNotifyService\x12Q\n" +
+	"\x06userID\x18\x01 \x01(\x03R\x06userID\x12C\n" +
+	"\fnotification\x18\x02 \x01(\v2\x1f.notify_service.v1.NotificationR\fnotification\"\x10\n" +
+	"\x0eNotifyResponse\"v\n" +
+	"\fNotification\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\x03R\tmessageId\x12\x17\n" +
+	"\achat_id\x18\x02 \x01(\x03R\x06chatId\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12\x18\n" +
+	"\apreview\x18\x04 \x01(\tR\apreview2\xc5\x01\n" +
+	"\rNotifyService\x12\\\n" +
+	"\vCheckNotify\x12%.notify_service.v1.CheckNotifyRequest\x1a&.notify_service.v1.CheckNotifyResponse\x12V\n" +
+	"\tAckNotify\x12#.notify_service.v1.AckNotifyRequest\x1a$.notify_service.v1.AckNotifyResponse2j\n" +
+	"\x15NotifyDeliveryService\x12Q\n" +
 	"\n" +
 	"SendNotify\x12 .notify_service.v1.NotifyRequest\x1a!.notify_service.v1.NotifyResponseB0Z.chatflow/gen/notify_service/v1;notifyservicev1b\x06proto3"
 
@@ -153,19 +396,30 @@ func file_proto_notify_service_v1_notify_service_proto_rawDescGZIP() []byte {
 	return file_proto_notify_service_v1_notify_service_proto_rawDescData
 }
 
-var file_proto_notify_service_v1_notify_service_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_proto_notify_service_v1_notify_service_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_proto_notify_service_v1_notify_service_proto_goTypes = []any{
-	(*NotifyRequest)(nil),  // 0: notify_service.v1.NotifyRequest
-	(*NotifyResponse)(nil), // 1: notify_service.v1.NotifyResponse
+	(*CheckNotifyRequest)(nil),  // 0: notify_service.v1.CheckNotifyRequest
+	(*CheckNotifyResponse)(nil), // 1: notify_service.v1.CheckNotifyResponse
+	(*AckNotifyRequest)(nil),    // 2: notify_service.v1.AckNotifyRequest
+	(*AckNotifyResponse)(nil),   // 3: notify_service.v1.AckNotifyResponse
+	(*NotifyRequest)(nil),       // 4: notify_service.v1.NotifyRequest
+	(*NotifyResponse)(nil),      // 5: notify_service.v1.NotifyResponse
+	(*Notification)(nil),        // 6: notify_service.v1.Notification
 }
 var file_proto_notify_service_v1_notify_service_proto_depIdxs = []int32{
-	0, // 0: notify_service.v1.NotifyService.SendNotify:input_type -> notify_service.v1.NotifyRequest
-	1, // 1: notify_service.v1.NotifyService.SendNotify:output_type -> notify_service.v1.NotifyResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	6, // 0: notify_service.v1.CheckNotifyResponse.notifications:type_name -> notify_service.v1.Notification
+	6, // 1: notify_service.v1.NotifyRequest.notification:type_name -> notify_service.v1.Notification
+	0, // 2: notify_service.v1.NotifyService.CheckNotify:input_type -> notify_service.v1.CheckNotifyRequest
+	2, // 3: notify_service.v1.NotifyService.AckNotify:input_type -> notify_service.v1.AckNotifyRequest
+	4, // 4: notify_service.v1.NotifyDeliveryService.SendNotify:input_type -> notify_service.v1.NotifyRequest
+	1, // 5: notify_service.v1.NotifyService.CheckNotify:output_type -> notify_service.v1.CheckNotifyResponse
+	3, // 6: notify_service.v1.NotifyService.AckNotify:output_type -> notify_service.v1.AckNotifyResponse
+	5, // 7: notify_service.v1.NotifyDeliveryService.SendNotify:output_type -> notify_service.v1.NotifyResponse
+	5, // [5:8] is the sub-list for method output_type
+	2, // [2:5] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_proto_notify_service_v1_notify_service_proto_init() }
@@ -179,9 +433,9 @@ func file_proto_notify_service_v1_notify_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_notify_service_v1_notify_service_proto_rawDesc), len(file_proto_notify_service_v1_notify_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   7,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_proto_notify_service_v1_notify_service_proto_goTypes,
 		DependencyIndexes: file_proto_notify_service_v1_notify_service_proto_depIdxs,

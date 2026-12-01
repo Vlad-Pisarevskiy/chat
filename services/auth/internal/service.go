@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"net/mail"
 	"regexp"
 	"strings"
 
@@ -24,6 +25,13 @@ func NewService(repository *Repository) *Service {
 func (s *Service) RegisterUser(ctx context.Context, input RegisterInput) error {
 
 	input.Name = strings.TrimSpace(input.Name)
+	input.Email = strings.TrimSpace(input.Email)
+	if input.Email != "" {
+		address, err := mail.ParseAddress(input.Email)
+		if err != nil || address.Address != input.Email || len(input.Email) > 254 {
+			return ErrInvalidEmail
+		}
+	}
 
 	if err := s.validateRegister(ctx, input); err != nil {
 		return err
@@ -38,6 +46,7 @@ func (s *Service) RegisterUser(ctx context.Context, input RegisterInput) error {
 		Name:     input.Name,
 		Login:    input.Login,
 		Password: hash,
+		Email:    input.Email,
 	}
 
 	return s.db.RegisterUser(ctx, user)

@@ -34,6 +34,20 @@ func AuthGRPCAddress() string {
 	return "localhost:50051"
 }
 
+func GRPCPort() string {
+	if port := os.Getenv("GRPC_PORT"); port != "" {
+		return port
+	}
+	return "50052"
+}
+
+func NotificationsGRPCAddress() string {
+	if address := os.Getenv("NOTIFICATIONS_GRPC_ADDR"); address != "" {
+		return address
+	}
+	return "localhost:50053"
+}
+
 func Host() string {
 	return os.Getenv("HOST")
 }
@@ -43,13 +57,22 @@ func DBPath() string {
 }
 
 func KafkaPort() string {
-	return os.Getenv("KAFKA_PORT")
+	if port := os.Getenv("KAFKA_PORT"); port != "" {
+		return port
+	}
+	return "9092"
 }
 
 func KafkaHost() string {
-	return os.Getenv("KAFKA_HOST")
+	if host := os.Getenv("KAFKA_HOST"); host != "" {
+		return host
+	}
+	return "localhost"
 }
 
 func KafkaTopic() string {
-	return os.Getenv("KAFKA_TOPIC")
+	if topic := os.Getenv("KAFKA_TOPIC"); topic != "" {
+		return topic
+	}
+	return "notifications"
 }

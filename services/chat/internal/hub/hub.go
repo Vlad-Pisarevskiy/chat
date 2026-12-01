@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -21,6 +23,7 @@ const (
 )
 
 type Hub struct {
+	notifyserv.UnimplementedNotifyDeliveryServiceServer
 	conns map[int]map[*Conn]struct{}
 	mu    sync.RWMutex
 }
@@ -34,58 +37,37 @@ func New() *Hub {
 }
 
 type Conn struct {
-	ws       *websocket.Conn
-	ch       chan protocol.Data
-	notifyCh chan bool
-	userID   int
-	done     <-chan struct{}
+	ws     *websocket.Conn
+	ch     chan protocol.Data
+	userID int
+	done   <-chan struct{}
 }
 
-func (h *Hub) SendNotify(ctx context.Context, req *notifyserv.NotifyRequest) (*notifyserv.NotifyResponse, error) {
+func (h *Hub) SendNotify(_ context.Context, req *notifyserv.NotifyRequest) (*notifyserv.NotifyResponse, error) {
+	if req.GetUserID() <= 0 || req.GetNotification().GetMessageId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid notification")
+	}
 
-	notify, err := json.Marshal(req)
-
+	notify, err := json.Marshal(req.GetNotification())
 	if err != nil {
 		return nil, err
 	}
 
-	data := &protocol.Data{
+	h.Send([]int{int(req.GetUserID())}, &protocol.Data{
 		Type:    protocol.NotificationType,
 		Payload: notify,
-	}
-
-	h.Send([]int{int(req.UserID)}, data)
-
-	h.mu.RLock()
-
-	var notifyChannels []<-chan bool
-	for conn := range h.conns[int(req.UserID)] {
-		notifyChannels = append(notifyChannels, conn.notifyCh)
-	}
-
-	h.mu.RUnlock()
-
-	for _, notifyCh := range notifyChannels {
-		select {
-		case sent := <-notifyCh:
-			return &notifyserv.NotifyResponse{Send: sent}, nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-
-	return nil, nil
+	})
+	return &notifyserv.NotifyResponse{}, nil
 }
 
-func (h *Hub) Add(userID int, conn *websocket.Conn, msgChan chan protocol.Data, notify chan bool, done <-chan struct{}) (*Conn, int) {
+func (h *Hub) Add(userID int, conn *websocket.Conn, msgChan chan protocol.Data, done <-chan struct{}) (*Conn, int) {
 
 	status := StatusOffline
 	userConn := &Conn{
-		ws:       conn,
-		ch:       msgChan,
-		notifyCh: notify,
-		userID:   userID,
-		done:     done,
+		ws:     conn,
+		ch:     msgChan,
+		userID: userID,
+		done:   done,
 	}
 
 	h.mu.Lock()
