@@ -1,5 +1,8 @@
+include:
+  - docker-compose.kafka.yaml
+
 services:
-  postgres:
+  postgres_chat:
     image: postgres:18
     restart: always
     environment:
@@ -9,41 +12,167 @@ services:
     ports:
       - "5434:5432"
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata_chat:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 5
 
+  postgres_auth:
+    image: postgres:18
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: auth_db
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata_auth:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres_notifications:
+    image: postgres:18
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: notifications_db
+    ports:
+      - "5436:5432"
+    volumes:
+      - pgdata_notifications:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   chat:
-    build: ./
+    build:
+      context: .
+      dockerfile: services/chat/Dockerfile
     depends_on:
-      migrator:
+      chat_migrator:
         condition: service_completed_successfully
-      postgres:
+      postgres_chat:
+        condition: service_healthy
+      auth:
+        condition: service_started
+      kafka:
         condition: service_healthy
     environment:
+      KAFKA_PORT: 19092
+      KAFKA_TOPIC: notifications
+      KAFKA_HOST: kafka
       PORT: 8001
-      DATABASE_URL: postgres://user:password@postgres:5432/chat_db?sslmode=disable
+      AUTH_GRPC_ADDR: auth:50051
+      GRPC_PORT: 50052
+      NOTIFICATIONS_GRPC_ADDR: notifications:50053
+      DATABASE_URL: postgres://user:password@postgres_chat:5432/chat_db?sslmode=disable
 
-  migrator:
-    build: ./
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    depends_on:
+      auth_migrator:
+        condition: service_completed_successfully
+      postgres_auth:
+        condition: service_healthy
+    environment:
+      PORT: 8002
+      GRPC_PORT: 50051
+      DATABASE_URL: postgres://user:password@postgres_auth:5432/auth_db?sslmode=disable
+
+  chat_migrator:
+    build:
+      context: .
+      dockerfile: services/chat/Dockerfile
     entrypoint: ["./migrate"]
     restart: no
     depends_on:
-      postgres:
+      postgres_chat:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://user:password@postgres:5432/chat_db?sslmode=disable
+      DATABASE_URL: postgres://user:password@postgres_chat:5432/chat_db?sslmode=disable
+
+  auth_migrator:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    entrypoint: ["./migrate"]
+    restart: no
+    depends_on:
+      postgres_auth:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://user:password@postgres_auth:5432/auth_db?sslmode=disable
+
+  notifications:
+    build:
+      context: .
+      dockerfile: services/notifications/Dockerfile
+    depends_on:
+      notifications_migrator:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      DATABASE_URL: postgres://user:password@postgres_notifications:5432/notifications_db?sslmode=disable
+      KAFKA_BROKERS: kafka:19092
+      TOPIC: notifications
+      GRPC_PORT: 50053
+      CHAT_GRPC_ADDR: chat:50052
+      AUTH_GRPC_ADDR: auth:50051
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+
+  notifications_migrator:
+    build:
+      context: .
+      dockerfile: services/notifications/Dockerfile
+    entrypoint: ["./migrate"]
+    restart: no
+    depends_on:
+      postgres_notifications:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://user:password@postgres_notifications:5432/notifications_db?sslmode=disable
 
   nginx:
     image: nginx:alpine
-    depends_on: [ chat ]
+    depends_on: [ chat, auth ]
     ports:
       - "8081:80"
     volumes:
      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    ports:
+      - 8025:8025
+      - 1025:1025
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
 volumes:
-  pgdata:
+  pgdata_chat:
+  pgdata_auth:
+  pgdata_notifications:
+  data:

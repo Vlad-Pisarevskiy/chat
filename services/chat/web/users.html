@@ -1,0 +1,2714 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пользователи</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #201e1d;
+    background: #f3f2f2;
+  }
+
+  aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #fff;
+    border-right: 1px solid #c9c7c7;
+  }
+
+  aside header { padding: 16px; border-bottom: 1px solid #e4e2e2; }
+  aside h1 { margin: 0; font-size: 18px; }
+  .me { margin: 4px 0 0; font-size: 13px; color: #6b6867; }
+
+  /* Скроллится контейнер, а не список: списков несколько, и разъезжаться
+     независимыми полосами прокрутки им незачем. */
+  #lists { flex: 1; overflow-y: auto; }
+
+  #users, #groups, #channels { margin: 0; padding: 0; list-style: none; }
+  #users li, #groups li, #channels li { border-bottom: 1px solid #f0eeee; }
+
+  .section {
+    margin: 0;
+    padding: 12px 16px 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #8a8785;
+  }
+
+  .user {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 16px;
+    font: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .user:hover { background: #f7f6f6; }
+  .user.active { background: #e6f4f8; box-shadow: inset 3px 0 0 #0088b0; }
+
+  .name { font-weight: 500; }
+  .login { font-size: 13px; color: #6b6867; }
+
+  /* align-self, потому что у .user выравнивание по baseline: без этого точка
+     села бы на базовую линию текста и выглядела бы съехавшей вниз. */
+  .presence {
+    align-self: center;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: #cfcbc8;
+    border-radius: 50%;
+  }
+  .presence.online { background: #2f9e44; }
+
+  .unread {
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    background: #c2334d;
+    border-radius: 50%;
+  }
+
+  .empty { padding: 16px; font-size: 14px; color: #6b6867; }
+
+  .chat { display: flex; flex-direction: column; min-height: 0; }
+
+  .chat header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: #fff;
+    border-bottom: 1px solid #c9c7c7;
+  }
+  .chat h2 { margin: 0; font-size: 18px; }
+
+  #status { margin-left: auto; font-size: 13px; color: #6b6867; }
+  #status[data-live] { color: #2e7d4f; }
+  #status a { color: #0088b0; }
+
+  #logout, #delete-chat {
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 14px;
+    color: #201e1d;
+    background: #fff;
+    border: 1px solid #c9c7c7;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  #logout:hover, #delete-chat:hover { background: #f7f6f6; }
+  #logout:disabled { color: #6b6867; cursor: default; }
+  #delete-chat { color: #c2334d; }
+
+  #messages {
+    flex: 1;
+    margin: 0;
+    padding: 16px;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .msg {
+    /* li — блочный, и при width:auto он занял бы все 60% даже под «ок».
+       fit-content сжимает пузырь по содержимому, а max-width остаётся потолком. */
+    width: fit-content;
+    max-width: 60%;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  /* Лента плоская, все реплики слева. Правая колонка «моё» работает только в личке:
+     в группе на N человек слева оказалась бы свалка из всех остальных без разбора. */
+  .msg.mine { color: #fff; background: #0088b0; }
+  .msg.theirs { background: #fff; border: 1px solid #e4e2e2; }
+  .msg .author {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #0088b0;
+  }
+  .msg.sending { opacity: .55; }
+  /* Не ушло: пузырь остаётся на месте, чтобы текст не пропал, а под ним —
+     причина и, если есть смысл, «Повторить». */
+  .msg.failed { box-shadow: 0 0 0 2px #d64545; }
+  .msg .failure {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .msg .retry {
+    margin-left: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  /* Сообщение, которое дошло до сервера, можно выбрать кликом: под ним
+     появляется «Удалить», как в Телеграме. */
+  .msg.deletable { cursor: pointer; }
+  .msg.picked { box-shadow: 0 0 0 2px rgba(0, 136, 176, .55); }
+  .msg .remove {
+    display: none;
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .msg.picked .remove { display: block; }
+  .msg .at {
+    margin-left: 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .msg.mine .at { color: rgba(255, 255, 255, .7); }
+  .msg.theirs .at { color: #8a8785; }
+  .msg.system {
+    width: auto;
+    max-width: none;
+    margin: 8px 0;
+    padding: 0;
+    font-size: 13px;
+    color: #6b6867;
+    text-align: center;
+  }
+
+  #placeholder {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 16px;
+    color: #6b6867;
+  }
+
+  /* Именно #form, а не form: правила писались под единственную форму на странице,
+     а теперь их несколько — композитор внизу чата и окна создания группы и канала. */
+  #form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px;
+    background: #fff;
+    border-top: 1px solid #c9c7c7;
+  }
+
+  /* Картинка в ленте. Высота задана заранее: размер файла браузер узнаёт только
+     после загрузки, и картинка, растущая из нуля, сдвигала бы ленту под
+     пользователем — и внизу, и при подгрузке старых пачек сверху. Ширина
+     подстраивается под пропорции; contain нужен только узкому пузырю, где
+     ширину режет max-width. */
+  .msg .image {
+    display: block;
+    height: 240px;
+    min-width: 120px;
+    max-width: 100%;
+    object-fit: contain;
+    background: rgba(0, 0, 0, .06);
+    border-radius: 6px;
+  }
+  .msg .image-link { display: block; }
+  .msg .image + .caption, .msg .image-link + .caption { display: block; margin-top: 6px; }
+  .msg .image-missing { display: block; font-size: 13px; font-style: italic; }
+
+  /* Прикреплённая картинка — отдельной строкой над полем ввода. */
+  #attachment {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #6b6867;
+  }
+  #attachment img {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 4px;
+  }
+  #attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #attach, #attachment-remove {
+    flex: none;
+    padding: 0 10px;
+    font: inherit;
+    color: #6b6867;
+    background: #fff;
+    border: 1px solid #c9c7c7;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  #attach:hover, #attachment-remove:hover { color: #0088b0; background: #f7f6f6; }
+  #attachment-remove { padding: 2px 8px; }
+
+  input[type="text"], textarea {
+    flex: 1;
+    padding: 10px;
+    font: inherit;
+    background: #fff;
+    border: 1px solid #c9c7c7;
+    border-radius: 2px;
+  }
+  input[type="text"]:focus-visible, textarea:focus-visible { border-color: #0088b0; outline: 1px solid #0088b0; }
+
+  button[type="submit"], .primary {
+    padding: 10px 20px;
+    font: inherit;
+    color: #fff;
+    background: #0088b0;
+    border: 0;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  /* --- создание группы --- */
+
+  #new-group, #new-channel, #find-channel {
+    width: 100%;
+    margin-top: 12px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 14px;
+    color: #201e1d;
+    background: #fff;
+    border: 1px solid #c9c7c7;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  #new-channel, #find-channel { margin-top: 8px; }
+  #new-group:hover, #new-channel:hover, #find-channel:hover { background: #f7f6f6; }
+
+  dialog {
+    width: min(420px, 92vw);
+    padding: 0;
+    color: inherit;
+    background: #fff;
+    border: 0;
+    border-radius: 4px;
+  }
+  dialog::backdrop { background: rgba(32, 30, 29, .45); }
+
+  dialog section { padding: 16px; }
+  dialog h2 { margin: 0 0 12px; font-size: 18px; }
+
+  .field { display: block; margin: 0 0 12px; font-size: 13px; color: #6b6867; }
+  .field input, .field textarea { width: 100%; margin-top: 4px; }
+  .field textarea { display: block; resize: vertical; }
+
+  /* «@» — часть поля, а не текст в нём: в значение он не попадает, и
+     проверять формат имени не приходится с оглядкой на префикс. */
+  .handle { display: flex; margin-top: 4px; }
+  .handle .prefix {
+    flex: none;
+    padding: 10px;
+    color: #8a8785;
+    background: #f7f6f6;
+    border: 1px solid #c9c7c7;
+    border-right: 0;
+    border-radius: 2px 0 0 2px;
+  }
+  .field .handle input { min-width: 0; margin-top: 0; border-radius: 0 2px 2px 0; }
+
+  .hint { margin: -8px 0 12px; font-size: 12px; color: #8a8785; }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  #members {
+    max-height: 40vh;
+    margin: 0 0 12px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid #e4e2e2;
+    border-radius: 2px;
+  }
+  #members li { border-bottom: 1px solid #f0eeee; }
+  #members li:last-child { border-bottom: 0; }
+  #members label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+  }
+  #members label:hover { background: #f7f6f6; }
+
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin: 0; }
+
+  .ghost {
+    padding: 10px 20px;
+    font: inherit;
+    color: #201e1d;
+    background: #fff;
+    border: 1px solid #c9c7c7;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .ghost:hover { background: #f7f6f6; }
+
+  button[type="submit"]:disabled, .primary:disabled { background: #a6cbd8; cursor: default; }
+
+  .error { margin: 0 0 12px; font-size: 14px; color: #c2334d; }
+
+  /* Удаление не отменить — подтверждение красное, а не синее, как у создания.
+     Правила стоят ниже button[type="submit"]: специфичность та же, решает порядок. */
+  button.danger { background: #c2334d; }
+  button.danger:disabled { background: #e3a5b0; }
+
+  .dialog-text { margin: 0 0 12px; font-size: 14px; color: #6b6867; }
+
+  /* Карточка найденного канала: во что вступаешь, видно до нажатия «Вступить». */
+  .found {
+    margin: 0 0 12px;
+    padding: 12px;
+    border: 1px solid #e4e2e2;
+    border-radius: 2px;
+  }
+  .found p { margin: 0; }
+  /* Описание набирали в textarea: переносы строк в нём — часть текста. */
+  #found-description {
+    margin-top: 8px;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #fff;
+    background: #201e1d;
+    border-radius: 4px;
+  }
+
+  #notifications {
+    padding: 8px 16px;
+    border-bottom: 1px solid #e4e2e2;
+    font-size: 14px;
+  }
+  #notifications summary { cursor: pointer; }
+  #notification-list {
+    max-height: 8rem;
+    margin: 4px 0 0;
+    padding-left: 20px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <header>
+    <header>
+      <h1>Пользователи</h1>
+
+      {{if .Me}}
+      <p class="me">Вы вошли как {{.Me}}</p>
+      {{end}}
+
+      <button type="button" id="new-group">Создать группу</button>
+      <button type="button" id="new-channel">Создать канал</button>
+      <button type="button" id="find-channel">Найти канал</button>
+
+      <script>
+        const myUserId = {{.MyID}};
+        const myName = {{.Me}};
+
+        // Снимок «кто в сети» на момент рендера: дальше статусы приезжают кадрами
+        // presence. Пока сервер не кладёт ключ в шаблон, сюда подставится null —
+        // new Set(null) даёт пустой набор, страница не падает.
+        const onlineIds = new Set({{.OnlineIDs}});
+      </script>
+    </header>
+  </header>
+
+  <div id="lists">
+    <p class="section">Люди</p>
+
+    <ul id="users">
+      {{range .Users}}
+      <li>
+        <button type="button" class="user" data-id="{{.ID}}" data-name="{{.Name}}">
+          <span class="presence" title="не в сети"></span>
+          <span class="name">{{.Name}}</span>
+          <span class="login">{{.Login}}</span>
+          <span class="unread" hidden></span>
+        </button>
+      </li>
+      {{else}}
+      <li class="empty">Кроме вас пока никто не зарегистрирован</li>
+      {{end}}
+    </ul>
+
+    <p class="section" id="groups-title" hidden>Группы</p>
+
+    <!-- if, а не голый range: пока сервер не кладёт Groups в шаблон, range по
+         отсутствующему ключу уронил бы отрисовку всей страницы. -->
+    <ul id="groups">
+      {{if .Groups}}{{range .Groups}}
+      <li>
+        <button type="button" class="user group" data-chat-id="{{.ID}}" data-name="{{.Name}}">
+          <span class="name">{{.Name}}</span>
+          <span class="unread" hidden></span>
+        </button>
+      </li>
+      {{end}}{{end}}
+    </ul>
+
+    <p class="section" id="channels-title" hidden>Каналы</p>
+
+    <!-- Тот же if, что у групп: без него страница падала бы, пока сервер не кладёт
+         Channels. Роль едет в data-role — по ней решается, рисовать ли поле ввода. -->
+    <ul id="channels">
+      {{if .Channels}}{{range .Channels}}
+      <li>
+        <button type="button" class="user channel" data-chat-id="{{.ID}}" data-name="{{.Name}}" data-role="{{.Role}}">
+          <span class="name">{{.Name}}</span>
+          <span class="unread" hidden></span>
+        </button>
+      </li>
+      {{end}}{{end}}
+    </ul>
+  </div>
+</aside>
+
+<section class="chat">
+  <header>
+    <h2 id="peer">Выберите чат</h2>
+    <button type="button" id="delete-chat" hidden>Удалить переписку</button>
+    <span id="status">соединение…</span>
+    <button type="button" id="logout">Выйти из аккаунта</button>
+  </header>
+
+  <details id="notifications" hidden>
+    <summary>Уведомления</summary>
+    <ul id="notification-list" aria-live="polite"></ul>
+  </details>
+  <ol id="messages" hidden></ol>
+  <p id="placeholder">Выберите чат слева, чтобы начать переписку</p>
+
+  <form id="form" hidden>
+    <div id="attachment" hidden>
+      <img id="attachment-preview" alt="">
+      <span id="attachment-name"></span>
+      <button type="button" id="attachment-remove" title="Убрать картинку" aria-label="Убрать картинку">✕</button>
+    </div>
+    <button type="button" id="attach" title="Прикрепить картинку" aria-label="Прикрепить картинку">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.5 3.5 0 0 1 5 5l-8.6 8.6a2 2 0 0 1-2.8-2.8l7.9-7.9"/></svg>
+    </button>
+    <input id="file" type="file" accept="image/jpeg,image/png" hidden>
+    <input id="text" type="text" placeholder="Сообщение" autocomplete="off" maxlength="4096" required>
+    <button type="submit">Отправить</button>
+  </form>
+</section>
+
+<dialog id="group-dialog">
+  <form id="group-form">
+    <section id="step-name">
+      <h2>Новая группа</h2>
+
+      <label class="field">Название
+        <input id="group-name" type="text" maxlength="50" autocomplete="off" placeholder="Например, Команда">
+      </label>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="cancel-group">Отмена</button>
+        <button type="button" class="primary" id="to-members" disabled>Далее</button>
+      </p>
+    </section>
+
+    <section id="step-members" hidden>
+      <h2>Участники</h2>
+
+      <ul id="members"></ul>
+      <p class="empty" id="members-empty" hidden>Кроме вас пока никто не зарегистрирован</p>
+      <p class="error" id="group-error" hidden></p>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="back-to-name">Назад</button>
+        <button type="submit" id="create-group" disabled>Создать чат</button>
+      </p>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="channel-dialog">
+  <!-- Один шаг, без выбора участников: подписчики приходят в канал сами,
+       а владельца сервер записывает туда при создании. -->
+  <form id="channel-form">
+    <section>
+      <h2>Новый канал</h2>
+
+      <label class="field">Название
+        <input id="channel-name" type="text" maxlength="50" autocomplete="off" placeholder="Например, Новости команды">
+      </label>
+
+      <label class="field">Описание (необязательно)
+        <textarea id="channel-description" maxlength="255" rows="3"></textarea>
+      </label>
+
+      <label class="toggle">
+        <input id="channel-private" type="checkbox">
+        Приватный канал
+      </label>
+      <p class="hint" id="private-hint" hidden>Канал нельзя будет найти по имени — только по приглашению.</p>
+
+      <!-- Обёртка ради одного hidden на всё, что относится к имени: у приватного
+           канала его нет, и поле, подсказка и ошибка прячутся вместе. -->
+      <div id="handle-group">
+        <label class="field">Публичное имя
+          <span class="handle">
+            <span class="prefix">@</span>
+            <input id="channel-handle" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="team_news">
+          </span>
+        </label>
+        <p class="hint">5–32 символа: латиница, цифры и _, начинается с буквы.</p>
+        <p class="error" id="handle-error" hidden></p>
+      </div>
+
+      <p class="error" id="channel-error" hidden></p>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="cancel-channel">Отмена</button>
+        <button type="submit" id="create-channel" disabled>Создать канал</button>
+      </p>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="find-dialog">
+  <!-- Одна кнопка на оба шага: «Найти», а когда канал нашёлся — «Вступить».
+       Так Enter в поле всегда делает следующий шаг. Правка имени возвращает
+       к поиску: карточка от прежнего имени была бы уже не про него. -->
+  <form id="find-form">
+    <section>
+      <h2>Найти канал</h2>
+
+      <label class="field">Публичное имя
+        <span class="handle">
+          <span class="prefix">@</span>
+          <input id="find-handle" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="team_news">
+        </span>
+      </label>
+      <p class="hint">Имя целиком: поиска по части имени нет. Приватные каналы так не найти.</p>
+      <p class="error" id="find-error" hidden></p>
+
+      <div class="found" id="found" hidden>
+        <p class="name" id="found-name"></p>
+        <p class="login" id="found-handle"></p>
+        <p id="found-description" hidden></p>
+      </div>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="cancel-find">Отмена</button>
+        <button type="submit" id="find-submit" disabled>Найти</button>
+      </p>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog">
+  <!-- Одна кнопка и галочка, как в Телеграме: галочка выбирает ручку — clear
+       (у себя) или delete (у обоих). Имя собеседника в текст не подставляем:
+       имена не склоняются, и «у Аня» читалось бы как ошибка. -->
+  <form id="delete-form">
+    <section>
+      <h2>Удалить переписку?</h2>
+
+      <p class="dialog-text" id="delete-text"></p>
+
+      <label class="toggle">
+        <input id="delete-for-both" type="checkbox">
+        Удалить и у собеседника
+      </label>
+
+      <p class="error" id="delete-error" hidden></p>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="cancel-delete">Отмена</button>
+        <button type="submit" class="danger" id="confirm-delete">Удалить</button>
+      </p>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="message-delete-dialog">
+  <form id="message-delete-form">
+    <section>
+      <h2>Удалить сообщение?</h2>
+
+      <p class="dialog-text">Сообщение исчезнет у всех участников чата. Отменить это нельзя.</p>
+
+      <p class="error" id="message-delete-error" hidden></p>
+
+      <p class="actions">
+        <button type="button" class="ghost" id="cancel-message-delete">Отмена</button>
+        <button type="submit" class="danger" id="confirm-message-delete">Удалить</button>
+      </p>
+    </section>
+  </form>
+</dialog>
+
+<p id="toast" hidden></p>
+
+<script>
+"use strict";
+
+const usersEl = document.getElementById("users");
+const groupsEl = document.getElementById("groups");
+const groupsTitleEl = document.getElementById("groups-title");
+const channelsEl = document.getElementById("channels");
+const channelsTitleEl = document.getElementById("channels-title");
+const messagesEl = document.getElementById("messages");
+const notificationsEl = document.getElementById("notifications");
+const notificationList = document.getElementById("notification-list");
+const seenNotifications = new Set();
+const placeholderEl = document.getElementById("placeholder");
+const formEl = document.getElementById("form");
+const textEl = document.getElementById("text");
+const attachEl = document.getElementById("attach");
+const fileEl = document.getElementById("file");
+const attachmentEl = document.getElementById("attachment");
+const attachmentPreviewEl = document.getElementById("attachment-preview");
+const attachmentNameEl = document.getElementById("attachment-name");
+const attachmentRemoveEl = document.getElementById("attachment-remove");
+const peerEl = document.getElementById("peer");
+const statusEl = document.getElementById("status");
+const logoutEl = document.getElementById("logout");
+const deleteChatEl = document.getElementById("delete-chat");
+
+// Ключ диалога: "u:<id пользователя>" для лички, "g:<id чата>" для группы,
+// "c:<id чата>" для канала.
+// Почему не chat_id для всех: у лички чата может ещё не быть — он заводится
+// на первом сообщении, а человек в списке уже есть. Личность собеседника при
+// этом не меняется, а chat_id появляется позже, и ключ по типу это разводит.
+const history = new Map();      // ключ -> массив реплик, лента живёт в памяти вкладки
+
+// Адресуется всё по чатам — держим связку в обе стороны.
+const chatIdByKey = new Map();  // ключ -> chatId (число)
+const keyByChat = new Map();    // chatId (число) -> ключ
+
+// id пользователя -> имя. В кадре сообщения есть только sender_id, а в группе
+// без имени отправителя лента нечитаема. Берём из уже отрисованного списка слева.
+const userNames = new Map();
+
+// client_msg_id -> ещё не подтверждённое сообщение, ждёт ack.
+const pending = new Map();
+
+// Серверные id всего, что уже нарисовано: по ним отбрасываются дубли между
+// историей, эхом собственного сообщения и ack.
+const seenMessageIds = new Set();
+
+// Чаты, удалённые у обоих. Ответ на delete приходит по HTTP, а сообщения и ack —
+// по сокету, и порядок между ними не гарантирован: отправленное до удаления
+// может прийти после него и воскресить чат в ленте. id чатов не
+// переиспользуются, поэтому всё, что адресовано этим чатам, просто выбрасываем.
+const removedChats = new Set();
+
+// Удалённые сообщения. Ответ на удаление приходит по HTTP, а кадры message и
+// пачки истории — по сокету и отдельными запросами, и порядок между ними не
+// гарантирован: запоздавшее сообщение или пачка, собранная до удаления,
+// воскресили бы его в ленте. id не переиспользуются, поэтому такие просто
+// выбрасываем.
+const deletedMessageIds = new Set();
+
+// Каналы, в которые вступаем прямо сейчас. Пост из канала может прийти по
+// сокету раньше ответа на join, и незнакомый chat_id приняли бы за личку с
+// автором поста. Такие кадры выбрасываем: после join канал откроется со
+// свежей пачкой истории, и пост будет в ней.
+const joiningChats = new Set();
+
+// История грузится пачками: сначала самые свежие, при прокрутке вверх — всё
+// более старые (docs/api.md, GET /chats/{chatID}/messages).
+//
+// 50, а не 10: первая пачка должна заполнить экран. Иначе не будет полосы
+// прокрутки, листать вверх станет нечем, и следующая пачка не придёт никогда.
+const PAGE_SIZE = 50;
+
+// За сколько пикселей до верха просить следующую пачку: с запасом, чтобы она
+// успела прийти раньше, чем пользователь упрётся в край ленты.
+const NEAR_TOP = 200;
+
+// Ключ -> состояние подгрузки истории этого диалога:
+//   ready   — первая пачка пришла; до неё неоткуда взять курсор;
+//   loading — пачка в пути, вторую параллельно не шлём;
+//   done    — дошли до начала переписки, больше не спрашиваем;
+//   retryAt — после ошибки не повторяем раньше этого момента: scroll приходит
+//             десятки раз в секунду, и каждый породил бы по запросу;
+//   floor   — самое старое из удалённых сообщений, которые были в ленте: курсор
+//             не уезжает дальше него, даже если в ленте ничего старее не осталось.
+const paging = new Map();
+
+// Что принимает сервер. Проверка здесь — только чтобы не гонять по сети заведомо
+// отвергнутый файл: формат сервер определяет по содержимому, а не по типу,
+// который назвал браузер.
+const IMAGE_TYPES = ["image/jpeg", "image/png"];
+const MAX_IMAGE_BYTES = 5 << 20;
+
+// Прикреплённая, но ещё не отправленная картинка: { file, preview }.
+let attached = null;
+
+let currentKey = null;
+let currentChatId = null;
+let socket = null;
+let reconnectDelay = 1000;
+let everConnected = false;
+let failedAttempts = 0;
+let loggedOut = false;
+
+// --- выбор диалога ---
+
+function userKey(userId) { return "u:" + userId; }
+function groupKey(chatId) { return "g:" + chatId; }
+function channelKey(chatId) { return "c:" + chatId; }
+function peerIdOf(key) { return key.slice(2); }
+function isGroup(key) { return key.startsWith("g:"); }
+function isChannel(key) { return key.startsWith("c:"); }
+
+// У группы и канала чат существует с самого начала, поэтому связку ключ-чат
+// заполняем сразу при загрузке: по ней входящие кадры попадут в нужную ленту,
+// даже если по чату ни разу не кликали.
+for (const button of groupsEl.querySelectorAll(".group")) {
+  bindChat(Number(button.dataset.chatId), groupKey(button.dataset.chatId));
+}
+groupsTitleEl.hidden = groupsEl.children.length === 0;
+
+for (const button of channelsEl.querySelectorAll(".channel")) {
+  bindChat(Number(button.dataset.chatId), channelKey(button.dataset.chatId));
+}
+channelsTitleEl.hidden = channelsEl.children.length === 0;
+
+userNames.set(Number(myUserId), myName);
+for (const button of usersEl.querySelectorAll(".user")) {
+  userNames.set(Number(button.dataset.id), button.dataset.name);
+  setPresence(button, onlineIds.has(Number(button.dataset.id)));
+}
+
+usersEl.addEventListener("click", (event) => {
+  const button = event.target.closest(".user");
+  if (!button) return;
+
+  const key = userKey(button.dataset.id);
+  // Для лички чата может не быть вовсе — тогда null, и его поищет openConversation.
+  const known = chatIdByKey.get(key);
+  openConversation(key, button.dataset.name, known === undefined ? null : known);
+});
+
+groupsEl.addEventListener("click", (event) => {
+  const button = event.target.closest(".group");
+  if (button) openConversation(groupKey(button.dataset.chatId), button.dataset.name, Number(button.dataset.chatId));
+});
+
+channelsEl.addEventListener("click", (event) => {
+  const button = event.target.closest(".channel");
+  if (button) openConversation(channelKey(button.dataset.chatId), button.dataset.name, Number(button.dataset.chatId));
+});
+
+async function openConversation(key, name, chatId) {
+  currentKey = key;
+  currentChatId = chatId;
+  peerEl.textContent = name;
+
+  markActive(key);
+  syncDeleteButton();
+
+  placeholderEl.hidden = true;
+  messagesEl.hidden = false;
+
+  // Подписчик канала только читает. Скрытое поле — это удобство, а не защита:
+  // писать в канал без роли должен запрещать сервер.
+  const readOnly = !canPost(key);
+  formEl.hidden = readOnly;
+  // Картинку выбирали для прежнего диалога: уйти она должна туда же или никуда.
+  detach();
+  textEl.placeholder = isChannel(key) ? "Новый пост" : "Сообщение";
+
+  // Сразу рисуем то, что уже есть в памяти вкладки, а не пустую ленту: свежая
+  // пачка только доклеится к этому. Пустая лента к тому же сбросила бы прокрутку
+  // в ноль, и scroll попросил бы старую пачку, хотя вверх никто не листал.
+  renderHistory(key);
+  if (!readOnly) textEl.focus();
+
+  if (chatId === null) {
+    // Клик по человеку — операция только на чтение. Спрашиваем, есть ли уже чат,
+    // и ничего не создаём: иначе база забивалась бы пустыми чатами от одного
+    // лишь просмотра списка. У группы этой ветки нет — её чат уже существует.
+    try {
+      chatId = await resolveChat(key);
+    } catch (err) {
+      console.error(err);
+      note("Не удалось открыть переписку");
+      return;
+    }
+
+    // Пока шёл запрос, могли открыть другой диалог — ответ уже не наш.
+    if (currentKey !== key) return;
+
+    currentChatId = chatId;
+
+    // null значит, что переписки ещё не было. Это не ошибка: лента пустая,
+    // чат появится в базе при отправке первого сообщения.
+    if (chatId === null) {
+      renderHistory(key);
+      return;
+    }
+  }
+
+  await loadMessages(chatId, key);
+}
+
+// Подсветка идёт по обоим спискам сразу: активный диалог всегда один.
+function markActive(key) {
+  for (const button of document.querySelectorAll(".user")) {
+    const active = keyOf(button) === key;
+    button.classList.toggle("active", active);
+
+    if (active) {
+      button.querySelector(".unread").hidden = true;
+    }
+  }
+}
+
+function keyOf(button) {
+  if (button.classList.contains("group")) return groupKey(button.dataset.chatId);
+  if (button.classList.contains("channel")) return channelKey(button.dataset.chatId);
+  return userKey(button.dataset.id);
+}
+
+// Роль читаем со строки в сайдбаре, а не держим отдельной картой: строка и так
+// единственное место, куда она приходит — из шаблона, после создания канала
+// или после вступления в него.
+function canPost(key) {
+  if (!isChannel(key)) return true;
+
+  const button = itemByKey(key);
+  const role = button && button.dataset.role;
+  return role === "owner" || role === "admin";
+}
+
+// --- присутствие ---
+
+function setPresence(button, online) {
+  const dot = button.querySelector(".presence");
+  // У групп точки нет: группа не бывает в сети, в сети бывают её участники.
+  if (!dot) return;
+
+  dot.classList.toggle("online", online);
+  dot.title = online ? "в сети" : "не в сети";
+}
+
+function onPresence(payload) {
+  // Кнопки может не быть: пользователь зарегистрировался уже после того, как
+  // сервер отрисовал нам список.
+  const button = usersEl.querySelector('.user[data-id="' + payload.user_id + '"]');
+  if (!button) return;
+
+  setPresence(button, Boolean(payload.online));
+}
+
+// --- чаты ---
+
+// Поиск чата, без создания. 404 — переписки не было, это штатный ответ.
+async function resolveChat(key) {
+  const known = chatIdByKey.get(key);
+  if (known !== undefined) return known;
+
+  const response = await fetch("/chats/direct?peer_id=" + encodeURIComponent(peerIdOf(key)));
+
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("resolveChat: " + response.status);
+
+  const payload = await response.json();
+  bindChat(payload.chat_id, key);
+  return payload.chat_id;
+}
+
+// Отдельной ручки создания чата нет. Чат заводит сервер на первом реальном
+// сообщении: клиент адресует его по peer_id, а id чата узнаёт из ack. Так
+// создание и отправка идут одним путём и не могут разойтись — при двух путях
+// собеседники, написавшие одновременно, завели бы два чата на одну пару.
+
+function bindChat(chatId, key) {
+  chatIdByKey.set(key, chatId);
+  keyByChat.set(chatId, key);
+  // У открытой лички чат мог появиться только что — из поиска или из ack, — и
+  // вместе с ним появляется что удалять.
+  syncDeleteButton();
+}
+
+// --- лента ---
+
+// Сервер отдаёт время в RFC 3339 (UTC). Показываем локальное ЧЧ:ММ, а полную
+// дату кладём в title и datetime: в ленте она заняла бы половину пузыря.
+function timeElement(iso) {
+  const date = new Date(iso);
+  if (isNaN(date.getTime())) return null;
+
+  const el = document.createElement("time");
+  el.className = "at";
+  el.dateTime = date.toISOString();
+  el.title = date.toLocaleString();
+  el.textContent = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return el;
+}
+
+function bubble(message) {
+  const li = document.createElement("li");
+  li.className = "msg " + message.kind;
+  if (message.state === "sending") li.classList.add("sending");
+  if (message.state === "failed") li.classList.add("failed");
+
+  // В группе без подписи не понять, кто написал: собеседников много,
+  // а различаются реплики только цветом.
+  if (message.author) {
+    const author = document.createElement("span");
+    author.className = "author";
+    author.textContent = message.author;
+    li.append(author);
+  }
+
+  if (message.imageId || message.preview) li.append(imageElement(message));
+
+  // У картинки подписи может не быть, тогда и пустой строки под ней не нужно.
+  if (message.text || !(message.imageId || message.preview)) {
+    const text = document.createElement("span");
+    text.className = "caption";
+    text.textContent = message.text; // textContent, а не innerHTML: текст приходит от другого пользователя
+    li.append(text);
+  }
+
+  // У системных заметок времени нет, и метка им не нужна.
+  const at = message.at ? timeElement(message.at) : null;
+  if (at) li.append(at);
+
+  if (message.state === "failed") li.append(failureNote(message));
+
+  // Удалять есть что, только когда сообщение дошло до сервера и получило id.
+  if (message.id !== undefined) {
+    li.dataset.mid = message.id;
+
+    if (canDeleteMessage(currentKey, message)) {
+      li.classList.add("deletable");
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "Удалить";
+      li.append(remove);
+    }
+  }
+
+  // По этому атрибуту ack и error находят нарисованный пузырь и перерисовывают его.
+  if (message.clientMsgId) li.dataset.cmid = message.clientMsgId;
+
+  return li;
+}
+
+// Пока картинка не дошла до сервера, показываем локальное превью: ждать
+// загрузки, чтобы увидеть то, что сам только что выбрал, незачем. Отправленная
+// открывается в полном размере в новой вкладке — кука уходит туда сама.
+function imageElement(message) {
+  const img = document.createElement("img");
+  img.className = "image";
+  img.alt = message.text || "картинка";
+  img.loading = "lazy";
+
+  // 404 — чат удалили или доступа больше нет. Пустая рамка выглядела бы как
+  // картинка, которая вот-вот догрузится.
+  img.addEventListener("error", () => {
+    const missing = document.createElement("span");
+    missing.className = "image-missing";
+    missing.textContent = "картинка недоступна";
+    (img.closest(".image-link") || img).replaceWith(missing);
+  });
+
+  if (!message.imageId) {
+    img.src = message.preview;
+    return img;
+  }
+
+  img.src = "/images/" + message.imageId;
+
+  const link = document.createElement("a");
+  link.className = "image-link";
+  link.href = img.src;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.append(img);
+  return link;
+}
+
+// Под непрошедшим сообщением — причина от сервера и, после сбоя на его
+// стороне, кнопка повтора. После forbidden или bad_request повтор дал бы ту же
+// ошибку, поэтому кнопки там нет.
+function failureNote(message) {
+  const el = document.createElement("span");
+  el.className = "failure";
+  el.textContent = "Не отправлено: " + (message.error || "ошибка сервера");
+
+  if (message.retryable) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "retry";
+    retry.textContent = "Повторить";
+    el.append(retry);
+  }
+
+  return el;
+}
+
+// Своё сообщение сменило состояние (ack, ошибка, повтор) — перерисовываем его
+// пузырь. Пузыря нет, если диалог сейчас не открыт; тогда новое состояние
+// покажется при следующем открытии: лента рисуется из тех же объектов.
+function updateBubble(message) {
+  if (!message.clientMsgId) return;
+
+  const el = messagesEl.querySelector('[data-cmid="' + CSS.escape(message.clientMsgId) + '"]');
+  if (el) el.replaceWith(bubble(message));
+}
+
+function scrollDown() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// «Почти внизу», с запасом: дробная высота строк не даёт прокрутке встать
+// ровно в ноль, а сдвиг на пол-реплики — ещё не «ушёл читать историю».
+function nearBottom() {
+  return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+}
+
+function renderHistory(key) {
+  messagesEl.replaceChildren();
+  for (const message of history.get(key) || []) {
+    messagesEl.append(bubble(message));
+  }
+  scrollDown();
+}
+
+function push(key, message) {
+  if (!history.has(key)) history.set(key, []);
+  history.get(key).push(message);
+
+  if (key === currentKey) {
+    // Кто ушёл вверх читать старую историю, того новое сообщение вниз не тащит.
+    // Своё — тащит: человек только что нажал «Отправить» и ждёт его увидеть.
+    const stick = message.kind === "mine" || nearBottom();
+    messagesEl.append(bubble(message));
+    if (stick) scrollDown();
+    return;
+  }
+
+  const button = itemByKey(key);
+  if (button) button.querySelector(".unread").hidden = false;
+}
+
+// Строка в сайдбаре по ключу: люди, группы и каналы лежат в разных списках и
+// адресуются разными атрибутами.
+function itemByKey(key) {
+  const value = CSS.escape(key.slice(2));
+  if (isGroup(key)) return groupsEl.querySelector('.group[data-chat-id="' + value + '"]');
+  if (isChannel(key)) return channelsEl.querySelector('.channel[data-chat-id="' + value + '"]');
+  return usersEl.querySelector('.user[data-id="' + value + '"]');
+}
+
+// Подпись нужна только в группе и только под чужими репликами: в личке
+// собеседник один и назван в заголовке, свои реплики выделены цветом.
+// В канале её нет тоже: пишет канал, а его название уже в заголовке.
+function authorFor(key, senderId, mine) {
+  if (mine || !isGroup(key)) return null;
+  return userNames.get(Number(senderId)) || "участник";
+}
+
+function note(text) {
+  if (currentKey) push(currentKey, { kind: "system", text: text });
+}
+
+// --- сокет ---
+
+function connect() {
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  // Именно "/ws/" со слэшем: маршрут объявлен как ws.GET("/"), а на "/ws" gin ответит
+  // редиректом — обычный запрос он бы дослал, но WebSocket-хендшейк редирект не переживает.
+  socket = new WebSocket(scheme + "://" + location.host + "/ws/");
+
+  socket.addEventListener("open", () => {
+    everConnected = true;
+    failedAttempts = 0;
+    reconnectDelay = 1000;
+    setStatus("на связи", true);
+
+    // Всё, что не получило ack до обрыва, уходит заново. Дошло ли оно до
+    // сервера, отсюда не узнать, а повтор с тем же client_msg_id дубля не даст.
+    // Картинки сокет не касается: они уходят HTTP-запросом и от обрыва сокета
+    // не зависят.
+    for (const message of pending.values()) {
+      if (message.state === "sending" && !message.upload) transmit(message);
+    }
+  });
+
+  socket.addEventListener("message", (event) => receive(event.data));
+
+  socket.addEventListener("error", () => socket.close());
+
+  socket.addEventListener("close", () => {
+    // Вышли сами — переподключаться и пугать пользователя «нет связи» не надо.
+    if (loggedOut) return;
+
+    failedAttempts += 1;
+
+    // Ни одного успешного соединения — почти наверняка мидлвэйр не пустил: куки нет или истекла.
+    if (!everConnected && failedAttempts >= 3) {
+      statusEl.removeAttribute("data-live");
+      statusEl.replaceChildren("сессия истекла — ");
+      const link = document.createElement("a");
+      link.href = "/login";
+      link.textContent = "войти заново";
+      statusEl.append(link);
+      return;
+    }
+
+    setStatus("нет связи, переподключаюсь…", false);
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 15000);
+  });
+}
+
+function setStatus(text, live) {
+  statusEl.textContent = text;
+  if (live) statusEl.dataset.live = "";
+  else statusEl.removeAttribute("data-live");
+}
+
+// Оба направления ходят одним конвертом {type, payload}.
+function receive(raw) {
+  const frame = tryParse(raw);
+  if (!frame || typeof frame.type !== "string") return;
+
+  const payload = frame.payload || {};
+
+  if (frame.type === "message") onMessage(payload);
+  else if (frame.type === "notification") onNotification(payload);
+  else if (frame.type === "ack") onAck(payload);
+  else if (frame.type === "presence") onPresence(payload);
+  else if (frame.type === "error") onError(payload);
+  else if (frame.type === "chat_added") onChatAdded(payload);
+  else if (frame.type === "chat_removed") removeChat(payload.chat_id);
+  else if (frame.type === "chat_cleared") clearChat(payload.chat_id, Number(payload.up_to_message_id));
+  else if (frame.type === "message_deleted") removeMessage(Number(payload.chat_id), Number(payload.message_id));
+}
+
+function onNotification(payload) {
+  const id = payload.message_id;
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+
+  if (!seenNotifications.has(id)) {
+    seenNotifications.add(id);
+    const item = document.createElement("li");
+    item.textContent = payload.title + " — " + payload.preview;
+    notificationList.prepend(item);
+    notificationsEl.hidden = false;
+    notificationsEl.open = true;
+  }
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "notification_ack", payload: { message_id: id } }));
+  }
+}
+
+function onMessage(payload) {
+  if (removedChats.has(payload.chat_id)) return;
+
+  // Своё сообщение приходит дважды: как ack на этом соединении и как message
+  // (сервер рассылает всем участникам чата, отправитель — тоже участник).
+  // Дедуплицируем по серверному id, он единственный общий для обеих копий.
+  if (seenMessageIds.has(payload.message_id)) return;
+  if (deletedMessageIds.has(payload.message_id)) return;
+  seenMessageIds.add(payload.message_id);
+
+  let key = keyByChat.get(payload.chat_id);
+
+  // Чат незнаком — значит это личка, в которой собеседник написал первым, а мы
+  // на него не кликали: группы известны с загрузки страницы. В личке отправитель
+  // и есть собеседник, так что связку узнаём отсюда.
+  if (key === undefined) {
+    if (joiningChats.has(payload.chat_id)) return;
+    if (Number(payload.sender_id) === Number(myUserId)) return;
+    key = userKey(payload.sender_id);
+    bindChat(payload.chat_id, key);
+  }
+
+  const mine = Number(payload.sender_id) === Number(myUserId);
+  push(key, {
+    id: payload.message_id,
+    kind: mine ? "mine" : "theirs",
+    text: payload.body,
+    imageId: payload.image_id || undefined,
+    at: payload.time,
+    author: authorFor(key, payload.sender_id, mine),
+  });
+}
+
+function onAck(payload) {
+  // Серверный id запоминаем до того, как придёт эхо этого же сообщения.
+  seenMessageIds.add(payload.message_id);
+
+  const message = pending.get(payload.client_msg_id);
+  if (!message) return;
+  pending.delete(payload.client_msg_id);
+
+  // Сообщение уходило по peer_id — из ack мы узнаём id чата, если его раньше
+  // не принёс chat_added. Без этой связки каждая следующая отправка снова шла
+  // бы по peer_id, а история не загрузилась бы вовсе: ей нужен chat_id.
+  // Положительное число, а не просто «есть»: по нулю следующие сообщения
+  // ушли бы в несуществующий чат.
+  if (payload.chat_id > 0 && chatIdByKey.get(message.key) === undefined && !removedChats.has(payload.chat_id)) {
+    bindChat(payload.chat_id, message.key);
+    if (currentKey === message.key) currentChatId = payload.chat_id;
+  }
+
+  // Сообщение успели удалить раньше, чем пришёл ack: пузырю делать нечего.
+  if (deletedMessageIds.has(payload.message_id)) {
+    history.set(message.key, (history.get(message.key) || []).filter((entry) => entry !== message));
+    const el = message.clientMsgId && messagesEl.querySelector('[data-cmid="' + CSS.escape(message.clientMsgId) + '"]');
+    if (el) el.remove();
+    return;
+  }
+
+  message.state = "sent";
+  message.id = payload.message_id; // с этого момента своя реплика тоже узнаётся в истории
+  message.error = undefined;
+  message.retryable = false;
+
+  // Часы вкладки и часы сервера расходятся, а порядок в ленте задаёт сервер.
+  // Поэтому показанное время приводим к серверному, как только оно известно.
+  if (payload.time) message.at = payload.time;
+
+  updateBubble(message);
+}
+
+// Ошибка с client_msg_id — ответ на конкретный send: пузырь помечается «не
+// отправлено». Без client_msg_id ошибка ни к чему не привязана и показывается
+// заметкой в открытой ленте.
+function onError(payload) {
+  const message = payload.client_msg_id ? pending.get(payload.client_msg_id) : undefined;
+  if (!message) {
+    note(payload.description || "ошибка сервера");
+    return;
+  }
+
+  message.state = "failed";
+  message.error = payload.description;
+
+  // Повтор имеет смысл только после сбоя на сервере: на тот же кадр
+  // forbidden или bad_request придут снова. Такое сообщение убираем из
+  // pending, иначе оно уходило бы заново после каждого переподключения.
+  message.retryable = payload.code === "internal";
+  if (!message.retryable) pending.delete(payload.client_msg_id);
+
+  updateBubble(message);
+}
+
+// Чат, о котором страница ещё не знает: меня добавили в группу, я вступил в
+// канал или создал его с другого устройства, завёлся личный чат. Кадр приходит
+// раньше первого message из этого чата. Повтор безвреден: о своём создании
+// узнаём и из ответа HTTP, и из кадра.
+function onChatAdded(payload) {
+  const chatId = Number(payload.chat_id);
+  if (!chatId || removedChats.has(chatId)) return;
+
+  if (payload.kind === "group") {
+    addGroup(chatId, payload.name || "Группа");
+    return;
+  }
+
+  if (payload.kind === "channel") {
+    addChannel(chatId, payload.name || "Канал", payload.role || "member");
+    return;
+  }
+
+  if (payload.kind === "direct") {
+    const key = userKey(payload.peer_id);
+    if (keyByChat.has(chatId) || chatIdByKey.has(key)) return;
+
+    bindChat(chatId, key);
+    if (currentKey === key) currentChatId = chatId;
+  }
+}
+
+function tryParse(raw) {
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// --- отправка ---
+
+formEl.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const text = textEl.value.trim();
+  if ((!text && !attached) || !currentKey) return;
+
+  // Запоминаем, куда пишем: пока создаётся чат, пользователь может уйти в другой диалог.
+  const key = currentKey;
+
+  textEl.value = "";
+  textEl.focus();
+
+  // Если чата ещё нет, id взять неоткуда — адресуем по собеседнику и ждём
+  // ack, он принесёт chat_id. Отправка при этом не блокируется ничем.
+  // У группы chat_id известен всегда, так что эта ветка её не касается.
+  const chatId = chatIdByKey.get(key);
+
+  // Уникален между перезагрузками вкладки: счётчик после F5 начался бы заново,
+  // сервер счёл бы новое сообщение ретраем старого и молча его потерял.
+  const clientMsgId = crypto.randomUUID();
+
+  if (attached) {
+    const { file, preview } = attached;
+    // Превью теперь принадлежит пузырю, а не полю: detach его не освобождает.
+    attached = null;
+    detach();
+
+    const target = chatId === undefined ? { peer_id: Number(peerIdOf(key)) } : { chat_id: chatId };
+    const message = { kind: "mine", text: text, state: "sending", clientMsgId: clientMsgId, key: key, upload: true, file: file, preview: preview, target: target, at: new Date().toISOString() };
+    pending.set(clientMsgId, message);
+    push(key, message);
+    upload(message);
+    return;
+  }
+
+  // from не шлём: отправителя сервер знает сам из токена, клиенту тут верить нельзя.
+  // Кадр храним вместе с сообщением: повтор после обрыва уходит ровно таким же.
+  const frame = chatId === undefined
+    ? { peer_id: Number(peerIdOf(key)), body: text, client_msg_id: clientMsgId }
+    : { chat_id: chatId, body: text, client_msg_id: clientMsgId };
+
+  // Ключ кладём в pending: в ack диалога нет, а связать с ним чат надо.
+  // Время своё, по часам вкладки: пузырь рисуется до ответа сервера. В ack
+  // придёт то, что реально записано в базу, и заменит эту оценку.
+  const message = { kind: "mine", text: text, state: "sending", clientMsgId: clientMsgId, key: key, frame: frame, at: new Date().toISOString() };
+  pending.set(clientMsgId, message);
+  push(key, message);
+  transmit(message);
+});
+
+// Нет связи — кадр не уходит, но сообщение остаётся в pending в состоянии
+// «отправляется». После переподключения оно уйдёт само (см. connect).
+function transmit(message) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: "send", payload: message.frame }));
+}
+
+messagesEl.addEventListener("click", (event) => {
+  const button = event.target.closest(".retry");
+  if (!button) return;
+
+  const li = button.closest("[data-cmid]");
+  if (li) retry(li.dataset.cmid);
+});
+
+// Повтор с тем же client_msg_id: если первая попытка всё-таки сохранилась,
+// сервер вернёт прежний ack, а не заведёт второе сообщение.
+function retry(clientMsgId) {
+  const message = pending.get(clientMsgId);
+  if (!message || message.state !== "failed") return;
+
+  message.state = "sending";
+  message.error = undefined;
+  message.retryable = false;
+
+  updateBubble(message);
+  if (message.upload) upload(message);
+  else transmit(message);
+}
+
+// --- картинки ---
+
+attachEl.addEventListener("click", () => fileEl.click());
+
+fileEl.addEventListener("change", () => {
+  const file = fileEl.files[0];
+  // Сбрасываем сразу: иначе тот же файл, выбранный повторно, не дал бы change.
+  fileEl.value = "";
+  if (file) attach(file);
+});
+
+// Скриншот из буфера — самый частый способ отправить картинку.
+textEl.addEventListener("paste", (event) => {
+  const file = Array.from(event.clipboardData.files).find((item) => IMAGE_TYPES.includes(item.type));
+  if (!file) return;
+  event.preventDefault();
+  attach(file);
+});
+
+attachmentRemoveEl.addEventListener("click", () => {
+  detach();
+  textEl.focus();
+});
+
+function attach(file) {
+  if (!IMAGE_TYPES.includes(file.type)) {
+    toast("Можно отправить только JPEG или PNG");
+    return;
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    toast("Картинка больше 5 МБ");
+    return;
+  }
+
+  detach();
+  attached = { file: file, preview: URL.createObjectURL(file) };
+
+  attachmentPreviewEl.src = attached.preview;
+  attachmentNameEl.textContent = file.name;
+  attachmentEl.hidden = false;
+  // С картинкой подпись необязательна, а required не пустил бы форму без текста.
+  textEl.required = false;
+  textEl.placeholder = "Подпись";
+  textEl.focus();
+}
+
+function detach() {
+  if (attached) URL.revokeObjectURL(attached.preview);
+  attached = null;
+
+  attachmentPreviewEl.removeAttribute("src");
+  attachmentEl.hidden = true;
+  textEl.required = true;
+  textEl.placeholder = currentKey && isChannel(currentKey) ? "Новый пост" : "Сообщение";
+}
+
+// Картинка не помещается в кадр сокета, поэтому сообщение с ней уходит одним
+// HTTP-запросом: файл, подпись и client_msg_id. Ответ играет роль ack, повтор с
+// тем же client_msg_id второго сообщения не заведёт.
+async function upload(message) {
+  const form = new FormData();
+  form.append("file", message.file);
+  for (const [name, value] of Object.entries(message.target)) form.append(name, value);
+  form.append("client_msg_id", message.clientMsgId);
+  if (message.text) form.append("body", message.text);
+
+  // Content-Type не ставим: границу частей multipart браузер допишет в него сам.
+  let response;
+  try {
+    response = await fetch("/chats/images", { method: "POST", body: form });
+  } catch (err) {
+    console.error(err);
+    failUpload(message, "нет связи с сервером", true);
+    return;
+  }
+
+  const payload = await response.json().catch(() => null);
+
+  if (response.ok && payload) {
+    onUploaded(message, payload);
+    return;
+  }
+
+  // Повтор поможет только после сбоя на сервере. На 400, 403, 404 и 413 тот же
+  // файл получит тот же ответ.
+  failUpload(message, payload && payload.error, response.status >= 500);
+}
+
+function onUploaded(message, payload) {
+  pending.delete(message.clientMsgId);
+  URL.revokeObjectURL(message.preview);
+  message.preview = undefined;
+  message.file = undefined;
+
+  if (removedChats.has(payload.chat_id)) return;
+
+  // Ответ идёт по HTTP, а рассылка — по сокету, и кадр message может обогнать
+  // ответ. В кадре нет client_msg_id, поэтому он нарисовался отдельным пузырём.
+  // Тогда локальный пузырь лишний: серверная копия уже на месте.
+  // Так же поступаем, если сообщение уже удалили.
+  if (seenMessageIds.has(payload.message_id) || deletedMessageIds.has(payload.message_id)) {
+    const list = history.get(message.key) || [];
+    history.set(message.key, list.filter((item) => item !== message));
+    const el = messagesEl.querySelector('[data-cmid="' + CSS.escape(message.clientMsgId) + '"]');
+    if (el) el.remove();
+    return;
+  }
+  seenMessageIds.add(payload.message_id);
+
+  // Как в onAck: картинка, отправленная по peer_id, могла завести чат.
+  if (payload.chat_id > 0 && chatIdByKey.get(message.key) === undefined) {
+    bindChat(payload.chat_id, message.key);
+    if (currentKey === message.key) currentChatId = payload.chat_id;
+  }
+
+  message.state = "sent";
+  message.id = payload.message_id;
+  message.imageId = payload.image_id;
+  message.error = undefined;
+  message.retryable = false;
+  if (payload.time) message.at = payload.time;
+
+  updateBubble(message);
+}
+
+function failUpload(message, error, retryable) {
+  message.state = "failed";
+  message.error = error || undefined;
+  message.retryable = retryable;
+  if (!retryable) pending.delete(message.clientMsgId);
+
+  updateBubble(message);
+}
+
+connect();
+
+// --- выход из аккаунта ---
+
+logoutEl.addEventListener("click", async () => {
+  logoutEl.disabled = true;
+
+  // Кука httpOnly, из JS её не удалить — гасить сессию обязан сервер.
+  // Пока ручка не ответила OK, никуда не уходим: иначе покажем «вы вышли»,
+  // а токен останется живым.
+  try {
+    const response = await fetch("/auth/logout", { method: "POST" });
+    if (!response.ok) throw new Error("logout: " + response.status);
+  } catch (err) {
+    console.error(err);
+    logoutEl.disabled = false;
+    setStatus("не удалось выйти", false);
+    return;
+  }
+
+  loggedOut = true;
+  if (socket) socket.close();
+
+  // replace, а не href: назад по истории вкладки в чат уже не вернуться.
+  location.replace("/login");
+});
+
+// --- история ---
+
+// Сервер между запросами ничего не помнит: докуда загружено, знает только
+// вкладка, и в каждый запрос это уходит одним числом — before.
+async function fetchPage(chatId, before) {
+  const params = new URLSearchParams({ limit: PAGE_SIZE });
+  if (before !== undefined) params.set("before", before);
+
+  const response = await fetch("/chats/" + chatId + "/messages?" + params);
+  if (!response.ok) throw new Error("история: " + response.status);
+
+  // По контракту пустой чат — [], но null пока не исключён (docs/api.md,
+  // раздел 6), и уронить из-за него ленту было бы обидно.
+  return (await response.json()) || [];
+}
+
+function pageState(key) {
+  if (!paging.has(key)) paging.set(key, { ready: false, loading: false, done: false, retryAt: 0, floor: null });
+  return paging.get(key);
+}
+
+// Элемент истории в реплику ленты. Форма у него та же, что у кадра message.
+function toEntry(key, message) {
+  // Тот же id, что и в live-потоке: сообщение, пришедшее между запросом
+  // истории и её отрисовкой, придёт дважды и будет отброшено по нему.
+  seenMessageIds.add(message.message_id);
+
+  const mine = Number(message.sender_id) === Number(myUserId);
+
+  return {
+    id: message.message_id,
+    kind: mine ? "mine" : "theirs",
+    text: message.body,
+    imageId: message.image_id || undefined,
+    at: message.time,
+    author: authorFor(key, message.sender_id, mine),
+  };
+}
+
+// Курсор — самое старое сообщение, которое уже есть в ленте. Отдельно его не
+// храним: лента и так единственное место, где видно, докуда загружено.
+function oldestId(key) {
+  // Удалённое сообщение из ленты пропадает, но курсор не должен уезжать вперёд:
+  // стёртое самым старым в ленте всё равно оставляло позади себя непрочитанную
+  // историю. Эту границу держит floor (см. removeMessage).
+  let oldest = paging.has(key) ? paging.get(key).floor : null;
+  for (const message of history.get(key) || []) {
+    if (message.id !== undefined && (oldest === null || message.id < oldest)) oldest = message.id;
+  }
+  return oldest;
+}
+
+// Самая свежая пачка: с неё открывается диалог, и она же перезапрашивается при
+// каждом повторном открытии.
+async function loadMessages(chatId, key) {
+  let page;
+  try {
+    page = await fetchPage(chatId);
+  } catch (err) {
+    console.error(err);
+    return;
+  }
+
+  const state = pageState(key);
+  state.ready = true;
+  if (page.length < PAGE_SIZE) state.done = true;
+
+  const fresh = page.filter((message) => !deletedMessageIds.has(message.message_id));
+  history.set(key, mergeById(history.get(key) || [], fresh.map((message) => toEntry(key, message))));
+
+  if (currentKey !== key) return;
+
+  renderHistory(key);
+  // Экран мог оказаться выше пачки — тогда прокрутки нет, и просить следующую
+  // некому. Проверяем сами.
+  maybeLoadOlder();
+}
+
+// Свежую пачку склеиваем с тем, что уже лежит в ленте, а не заменяем ею. Замена
+// теряла бы сообщения, пришедшие живым потоком после того, как сервер собрал
+// ответ, ещё не подтверждённые свои реплики, заметки — и старые пачки,
+// догруженные прокруткой при прошлом открытии диалога.
+function mergeById(existing, loaded) {
+  const byId = new Map();
+  for (const message of loaded) byId.set(message.id, message);
+  // Уже лежащую в ленте реплику пачка не перезаписывает: это то же сообщение.
+  for (const message of existing) {
+    if (message.id !== undefined) byId.set(message.id, message);
+  }
+
+  const withId = Array.from(byId.values()).sort((a, b) => a.id - b.id);
+  // Без id — неподтверждённые свои реплики и заметки. Им место внизу, у самых
+  // свежих сообщений.
+  const withoutId = existing.filter((message) => message.id === undefined);
+  return withId.concat(withoutId);
+}
+
+// Пачка старше самого раннего сообщения в ленте — для прокрутки вверх.
+async function loadOlder(key) {
+  const state = pageState(key);
+  if (!state.ready || state.loading || state.done || Date.now() < state.retryAt) return;
+
+  const chatId = chatIdByKey.get(key);
+  const cursor = oldestId(key);
+  if (chatId === undefined || cursor === null) {
+    state.done = true;
+    return;
+  }
+
+  state.loading = true;
+
+  let page;
+  try {
+    page = await fetchPage(chatId, cursor);
+  } catch (err) {
+    console.error(err);
+    state.retryAt = Date.now() + 3000;
+    return;
+  } finally {
+    state.loading = false;
+  }
+
+  // Ленту могли дополнить, пока шёл запрос, — сверяемся с ней уже после ответа.
+  const known = new Set((history.get(key) || []).map((message) => message.id));
+  const older = page
+    .filter((message) => message.message_id < cursor && !known.has(message.message_id) && !deletedMessageIds.has(message.message_id))
+    .sort((a, b) => a.message_id - b.message_id)
+    .map((message) => toEntry(key, message));
+
+  // Короткая пачка — дошли до начала. Пачка без единого более старого
+  // сообщения — тоже конец: так ведёт себя и сервер, который before ещё не
+  // понимает и каждый раз отдаёт одно и то же. Без этой проверки прокрутка у
+  // верха слала бы запрос за запросом.
+  if (page.length < PAGE_SIZE || older.length === 0) state.done = true;
+
+  // Всё в older старше всего, что уже есть, поэтому место ему — в начале.
+  history.set(key, older.concat(history.get(key) || []));
+
+  if (currentKey !== key) return;
+
+  if (older.length > 0) prependBubbles(older);
+  // Пачка могла снова не заполнить экран.
+  maybeLoadOlder();
+}
+
+// Вставка сверху сдвинула бы ленту под пользователем: всё, что он читал,
+// уехало бы вниз на высоту новой пачки. Возвращаем прокрутку на ту же реплику.
+function prependBubbles(messages) {
+  const top = messagesEl.scrollTop;
+  const height = messagesEl.scrollHeight;
+
+  messagesEl.prepend(...messages.map(bubble));
+
+  // Присваиваем, а не прибавляем: браузер с якорной прокруткой (overflow-anchor)
+  // мог уже сдвинуть ленту сам, и прибавка сдвинула бы её второй раз.
+  messagesEl.scrollTop = top + (messagesEl.scrollHeight - height);
+}
+
+// Метка-элемент с IntersectionObserver тут не подошла бы: если после пачки
+// экран всё ещё не заполнен, метка так и остаётся видимой, и observer второй
+// раз не сработает — проверять пришлось бы руками. А с ручной проверкой
+// observer уже лишний: хватает scroll и одного сравнения.
+function maybeLoadOlder() {
+  if (currentKey && messagesEl.scrollTop < NEAR_TOP) loadOlder(currentKey);
+}
+
+messagesEl.addEventListener("scroll", maybeLoadOlder, { passive: true });
+
+// --- создание группы ---
+
+const newGroupEl = document.getElementById("new-group");
+const dialogEl = document.getElementById("group-dialog");
+const groupFormEl = document.getElementById("group-form");
+const stepNameEl = document.getElementById("step-name");
+const stepMembersEl = document.getElementById("step-members");
+const groupNameEl = document.getElementById("group-name");
+const toMembersEl = document.getElementById("to-members");
+const backToNameEl = document.getElementById("back-to-name");
+const cancelGroupEl = document.getElementById("cancel-group");
+const membersEl = document.getElementById("members");
+const membersEmptyEl = document.getElementById("members-empty");
+const groupErrorEl = document.getElementById("group-error");
+const createGroupEl = document.getElementById("create-group");
+const toastEl = document.getElementById("toast");
+
+// Оба шага живут в одном <dialog>: при двух отдельных окнах «Назад» терял бы
+// набранное название, а его пришлось бы возить между ними руками.
+newGroupEl.addEventListener("click", () => {
+  // Состояние сбрасываем на открытии, а не на закрытии: закрыть окно можно и по Esc,
+  // и кнопкой, и после успеха — одного места для сброса среди них нет.
+  groupFormEl.reset();
+  hideError(groupErrorEl);
+  toMembersEl.disabled = true;
+  showStep(stepNameEl);
+
+  dialogEl.showModal();
+  groupNameEl.focus();
+});
+
+cancelGroupEl.addEventListener("click", () => dialogEl.close());
+
+groupNameEl.addEventListener("input", () => {
+  toMembersEl.disabled = groupName() === "";
+});
+
+toMembersEl.addEventListener("click", () => nextStep());
+
+backToNameEl.addEventListener("click", () => {
+  hideError(groupErrorEl);
+  showStep(stepNameEl);
+  groupNameEl.focus();
+});
+
+membersEl.addEventListener("change", () => {
+  createGroupEl.disabled = checkedIds().length === 0;
+});
+
+function groupName() {
+  return groupNameEl.value.trim();
+}
+
+function showStep(step) {
+  stepNameEl.hidden = step !== stepNameEl;
+  stepMembersEl.hidden = step !== stepMembersEl;
+}
+
+function nextStep() {
+  if (groupName() === "") return;
+  fillMembers();
+  showStep(stepMembersEl);
+}
+
+// Участников берём из уже отрисованного списка слева: сервер отдал туда ровно
+// «всех, кроме меня» (GetUsersExcept). Отдельный запрос завёл бы второй источник
+// тех же людей — и первый же расход между ними пришлось бы ловить руками.
+function fillMembers() {
+  const users = usersEl.querySelectorAll(".user");
+
+  membersEl.replaceChildren();
+
+  for (const user of users) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = user.dataset.id;
+
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = user.dataset.name; // textContent: имя ввёл другой пользователь
+
+    const label = document.createElement("label");
+    label.append(box, name);
+
+    const li = document.createElement("li");
+    li.append(label);
+    membersEl.append(li);
+  }
+
+  membersEl.hidden = users.length === 0;
+  membersEmptyEl.hidden = users.length !== 0;
+  createGroupEl.disabled = true;
+}
+
+function checkedIds() {
+  return Array.from(membersEl.querySelectorAll("input:checked"), (box) => Number(box.value));
+}
+
+// Элемент передаём явно: ошибки есть и в окне группы, и в окне канала.
+function showError(el, text) {
+  el.textContent = text;
+  el.hidden = false;
+}
+
+function hideError(el) {
+  el.hidden = true;
+}
+
+// #status занят состоянием сокета — подтверждение либо затёрло бы «нет связи»,
+// либо было бы затёрто ближайшим переподключением. Поэтому отдельная плашка.
+let creating = false;
+
+let toastTimer = null;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
+}
+
+groupFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  // Enter в поле названия — это «Далее». Без этой ветки браузер отправил бы форму
+  // прямо с первого шага, когда участников ещё не выбирали.
+  if (!stepNameEl.hidden) {
+    nextStep();
+    return;
+  }
+
+  // Заблокированная кнопка — это только про UI, а submit у формы бывает и помимо неё.
+  // Вторая группа с тем же составом создалась бы молча, поэтому флаг, а не вид кнопки.
+  if (creating) return;
+
+  const name = groupName();
+  const memberIds = checkedIds();
+  if (name === "" || memberIds.length === 0) return;
+
+  hideError(groupErrorEl);
+  creating = true;
+  createGroupEl.disabled = true;
+
+  let response = null;
+  try {
+    response = await fetch("/chats/group", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // Себя в member_ids не кладём: отправителя сервер знает из токена, и своему же
+      // id из тела верить нельзя — ровно как при отправке сообщений.
+      body: JSON.stringify({ name: name, member_ids: memberIds }),
+    });
+  } catch (err) {
+    console.error(err);
+    failCreate("Нет связи с сервером");
+    return;
+  }
+
+
+  if (!response.ok) {
+    failCreate("Не удалось создать группу (" + response.status + ")");
+    return;
+  }
+
+  // Тело ответа нужно только ради chat_id, и без него создание всё равно состоялось —
+  // поэтому пустой или неразобранный ответ не считаем ошибкой.
+  const payload = await response.json().catch(() => null);
+  const chatId = payload ? payload.chat_id : undefined;
+
+  creating = false;
+  dialogEl.close();
+
+  // Группа уже существует на сервере, id пришёл в ответе — рисуем строку сразу,
+  // чтобы не требовать перезагрузки. При следующей загрузке она приедет из шаблона.
+  if (chatId) addGroup(chatId, name);
+
+  toast("Группа «" + name + "» создана");
+});
+
+function addGroup(chatId, name) {
+  if (keyByChat.has(chatId)) return;
+
+  groupsEl.append(chatItem(chatButton("group", chatId, name)));
+  groupsTitleEl.hidden = false;
+
+  bindChat(chatId, groupKey(chatId));
+}
+
+// Та же разметка, что отдаёт шаблон: строки, дорисованные после создания, и
+// строки из шаблона должны быть неотличимы для кликов, подсветки и непрочитанного.
+function chatButton(kind, chatId, name) {
+  const label = document.createElement("span");
+  label.className = "name";
+  label.textContent = name; // textContent: название придёт обратно от сервера
+
+  const unread = document.createElement("span");
+  unread.className = "unread";
+  unread.hidden = true;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "user " + kind;
+  button.dataset.chatId = chatId;
+  button.dataset.name = name;
+  button.append(label, unread);
+
+  return button;
+}
+
+function chatItem(button) {
+  const li = document.createElement("li");
+  li.append(button);
+  return li;
+}
+
+// Окно не закрываем: закрытие стёрло бы и название, и отметки — набирать заново.
+function failCreate(text) {
+  creating = false;
+  showError(groupErrorEl, text);
+  createGroupEl.disabled = false;
+}
+
+// --- создание канала ---
+
+const newChannelEl = document.getElementById("new-channel");
+const channelDialogEl = document.getElementById("channel-dialog");
+const channelFormEl = document.getElementById("channel-form");
+const channelNameEl = document.getElementById("channel-name");
+const channelDescriptionEl = document.getElementById("channel-description");
+const channelHandleEl = document.getElementById("channel-handle");
+const channelPrivateEl = document.getElementById("channel-private");
+const privateHintEl = document.getElementById("private-hint");
+const handleGroupEl = document.getElementById("handle-group");
+const handleErrorEl = document.getElementById("handle-error");
+const channelErrorEl = document.getElementById("channel-error");
+const cancelChannelEl = document.getElementById("cancel-channel");
+const createChannelEl = document.getElementById("create-channel");
+
+// Те же правила, что проверяет сервер. Здесь они ради подсказки до отправки,
+// решает всё равно сервер.
+const handlePattern = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+const handleRules = "5–32 символа: латиница, цифры и _, начинается с буквы";
+
+let creatingChannel = false;
+
+newChannelEl.addEventListener("click", () => {
+  // Сброс на открытии, а не на закрытии — по той же причине, что у группы.
+  channelFormEl.reset();
+  hideError(handleErrorEl);
+  hideError(channelErrorEl);
+  createChannelEl.disabled = true;
+  // reset() снял галочку, но change при этом не приходит — видимость догоняем руками.
+  syncPrivacy();
+
+  channelDialogEl.showModal();
+  channelNameEl.focus();
+});
+
+cancelChannelEl.addEventListener("click", () => channelDialogEl.close());
+
+channelNameEl.addEventListener("input", () => {
+  createChannelEl.disabled = channelName() === "";
+});
+
+// Ошибку формата показываем, когда поле покинули, а не на каждый символ: на
+// первых буквах любое имя «короче пяти», и красный текст под полем был бы шумом.
+// Зато убираем её сразу, как только имя стало годным.
+channelHandleEl.addEventListener("change", () => {
+  if (!handleValid()) showError(handleErrorEl, handleRules);
+});
+
+channelHandleEl.addEventListener("input", () => {
+  if (handleValid()) hideError(handleErrorEl);
+});
+
+// Набранное имя при включении приватности не стираем: передумал — снял галочку,
+// и имя на месте. Отправлять его всё равно не будем.
+channelPrivateEl.addEventListener("change", () => {
+  syncPrivacy();
+  if (!channelPrivateEl.checked) channelHandleEl.focus();
+});
+
+function syncPrivacy() {
+  const isPrivate = channelPrivateEl.checked;
+  handleGroupEl.hidden = isPrivate;
+  privateHintEl.hidden = !isPrivate;
+  if (isPrivate) hideError(handleErrorEl);
+}
+
+function channelName() {
+  return channelNameEl.value.trim();
+}
+
+// «@» уже нарисован перед полем, но скопированное «@team_news» его продублирует.
+// Срезаем здесь, а не в самом поле: переписывать значение под курсором — сбивать ввод.
+function channelHandle() {
+  return channelHandleEl.value.trim().replace(/^@/, "");
+}
+
+// Пустое здесь «пока не ошибка»: на blur пустое поле не ругаем. Обязательность
+// имени у публичного канала проверяется при отправке.
+function handleValid() {
+  const handle = channelHandle();
+  return handle === "" || handlePattern.test(handle);
+}
+
+channelFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  // Флаг, а не вид кнопки: Enter в поле названия отправляет форму и мимо неё.
+  if (creatingChannel) return;
+
+  const name = channelName();
+  if (name === "") return;
+
+  // Приватность в запрос не едет отдельным полем: для сервера приватный канал —
+  // это канал без handle. Два поля могли бы противоречить друг другу.
+  const isPrivate = channelPrivateEl.checked;
+  const handle = isPrivate ? "" : channelHandle();
+
+  if (!isPrivate && handle === "") {
+    showError(handleErrorEl, "Укажите публичное имя или сделайте канал приватным");
+    channelHandleEl.focus();
+    return;
+  }
+
+  if (!isPrivate && !handleValid()) {
+    showError(handleErrorEl, handleRules);
+    channelHandleEl.focus();
+    return;
+  }
+
+  // Пустые необязательные поля не шлём вовсе, а не шлём "": у «описания нет»
+  // должно быть одно представление в базе — NULL, а не NULL или пустая строка.
+  // Владельца не шлём тоже: сервер знает его из токена.
+  const body = { name: name };
+  const description = channelDescriptionEl.value.trim();
+  if (description !== "") body.description = description;
+  if (handle !== "") body.handle = handle;
+
+  hideError(handleErrorEl);
+  hideError(channelErrorEl);
+  creatingChannel = true;
+  createChannelEl.disabled = true;
+
+  let response = null;
+  try {
+    response = await fetch("/chats/channels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    console.error(err);
+    failCreateChannel(channelErrorEl, "Нет связи с сервером");
+    return;
+  }
+
+  // 409 — единственная ошибка, которую пользователь исправит сам, поэтому она
+  // встаёт под полем имени, а фокус возвращается туда же.
+  if (response.status === 409) {
+    failCreateChannel(handleErrorEl, "Имя @" + handle + " уже занято");
+    channelHandleEl.focus();
+    return;
+  }
+
+  if (!response.ok) {
+    failCreateChannel(channelErrorEl, "Не удалось создать канал (" + response.status + ")");
+    return;
+  }
+
+  // Как у группы: канал уже создан, даже если тело ответа не разобралось.
+  const payload = await response.json().catch(() => null);
+  const chatId = payload ? payload.chat_id : undefined;
+
+  creatingChannel = false;
+  channelDialogEl.close();
+
+  // Создатель — владелец, это известно и без ответа сервера.
+  if (chatId) addChannel(chatId, name, "owner");
+
+  toast("Канал «" + name + "» создан");
+});
+
+function addChannel(chatId, name, role) {
+  if (keyByChat.has(chatId)) return;
+
+  const button = chatButton("channel", chatId, name);
+  button.dataset.role = role;
+
+  channelsEl.append(chatItem(button));
+  channelsTitleEl.hidden = false;
+
+  bindChat(chatId, channelKey(chatId));
+}
+
+// Окно не закрываем: набранное название и описание пропали бы.
+function failCreateChannel(errorEl, text) {
+  creatingChannel = false;
+  showError(errorEl, text);
+  createChannelEl.disabled = false;
+}
+
+// --- вступление в канал ---
+
+const findChannelEl = document.getElementById("find-channel");
+const findDialogEl = document.getElementById("find-dialog");
+const findFormEl = document.getElementById("find-form");
+const findHandleEl = document.getElementById("find-handle");
+const findErrorEl = document.getElementById("find-error");
+const foundEl = document.getElementById("found");
+const foundNameEl = document.getElementById("found-name");
+const foundHandleEl = document.getElementById("found-handle");
+const foundDescriptionEl = document.getElementById("found-description");
+const cancelFindEl = document.getElementById("cancel-find");
+const findSubmitEl = document.getElementById("find-submit");
+
+// Канал из последнего успешного поиска: {chat_id, name, description, handle}.
+// Пока он есть, кнопка окна значит «Вступить», а не «Найти».
+let found = null;
+// Один флаг на поиск и вступление: кнопка у них одна, и второй запрос, пока
+// идёт первый, не нужен ни там, ни там.
+let findBusy = false;
+
+findChannelEl.addEventListener("click", () => {
+  // Сброс на открытии, как у остальных окон.
+  findFormEl.reset();
+  hideError(findErrorEl);
+  showFound(null);
+
+  findDialogEl.showModal();
+  findHandleEl.focus();
+});
+
+cancelFindEl.addEventListener("click", () => findDialogEl.close());
+
+findHandleEl.addEventListener("input", () => {
+  hideError(findErrorEl);
+  showFound(null);
+});
+
+// Как у создания канала: «@» нарисован перед полем, но скопированный его продублирует.
+function findHandle() {
+  return findHandleEl.value.trim().replace(/^@/, "");
+}
+
+// «Я в канале» — значит, у него есть строка в «Каналах»: туда попадает всё,
+// где у меня есть роль, — из шаблона, после создания и после вступления.
+function isMember(chatId) {
+  return keyByChat.get(chatId) === channelKey(chatId);
+}
+
+function showFound(channel) {
+  found = channel;
+  foundEl.hidden = !channel;
+
+  if (channel) {
+    foundNameEl.textContent = channel.name; // textContent: название ввёл другой пользователь
+    foundHandleEl.textContent = "@" + channel.handle;
+    foundDescriptionEl.textContent = channel.description || "";
+    foundDescriptionEl.hidden = !channel.description;
+  }
+
+  syncFindSubmit();
+}
+
+function syncFindSubmit() {
+  findSubmitEl.textContent = !found ? "Найти" : isMember(found.chat_id) ? "Открыть" : "Вступить";
+  findSubmitEl.disabled = findBusy || (!found && findHandle() === "");
+}
+
+function setFindBusy(busy) {
+  findBusy = busy;
+  syncFindSubmit();
+}
+
+findFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  // Флаг, а не вид кнопки: Enter в поле отправляет форму и мимо неё.
+  if (findBusy) return;
+
+  if (!found) {
+    await findChannel();
+    return;
+  }
+
+  // Уже в канале — вступать незачем, просто открываем.
+  if (isMember(found.chat_id)) {
+    const channel = found;
+    findDialogEl.close();
+    openConversation(channelKey(channel.chat_id), channel.name, channel.chat_id);
+    return;
+  }
+
+  await joinChannel(found);
+});
+
+async function findChannel() {
+  const handle = findHandle();
+  if (handle === "") return;
+
+  // Имя не по формату на сервере заведомо не найдётся — и спрашивать незачем.
+  if (!handlePattern.test(handle)) {
+    showError(findErrorEl, handleRules);
+    return;
+  }
+
+  hideError(findErrorEl);
+  setFindBusy(true);
+
+  let response = null;
+  try {
+    // Со слэшем: маршрут объявлен как /chats/channels/, без слэша gin ответит
+    // редиректом, и это лишний запрос.
+    response = await fetch("/chats/channels/?handle=" + encodeURIComponent(handle));
+  } catch (err) {
+    console.error(err);
+  }
+
+  setFindBusy(false);
+
+  // Пока шёл запрос, имя в поле могли поменять — ответ уже про другое имя.
+  if (findHandle() !== handle) return;
+
+  if (!response) {
+    showError(findErrorEl, "Нет связи с сервером");
+    return;
+  }
+
+  // Приватный канал отвечает так же: по ответу нельзя узнать, что он существует.
+  if (response.status === 404) {
+    showError(findErrorEl, "Канал @" + handle + " не найден");
+    return;
+  }
+
+  const channel = response.ok ? await response.json().catch(() => null) : null;
+  if (!channel || !channel.chat_id) {
+    showError(findErrorEl, "Не удалось найти канал (" + response.status + ")");
+    return;
+  }
+
+  showFound(channel);
+}
+
+async function joinChannel(channel) {
+  const chatId = channel.chat_id;
+
+  hideError(findErrorEl);
+  setFindBusy(true);
+  joiningChats.add(chatId);
+
+  let response = null;
+  let payload = null;
+  try {
+    response = await fetch("/chats/" + chatId + "/join", { method: "POST" });
+    if (response.ok) payload = await response.json().catch(() => null);
+  } catch (err) {
+    console.error(err);
+  } finally {
+    // Отсюда до addChannel всё синхронно: кадр из канала не проскочит между
+    // снятием отметки и появлением связки.
+    joiningChats.delete(chatId);
+    setFindBusy(false);
+  }
+
+  if (!response) {
+    showError(findErrorEl, "Нет связи с сервером");
+    return;
+  }
+
+  // Канал удалили или сделали приватным, пока окно было открыто. Карточку
+  // убираем: вступать больше не во что.
+  if (response.status === 404) {
+    showFound(null);
+    showError(findErrorEl, "Канал больше недоступен");
+    return;
+  }
+
+  if (!response.ok) {
+    showError(findErrorEl, "Не удалось вступить в канал (" + response.status + ")");
+    return;
+  }
+
+  // Как у создания: вступление состоялось, даже если тело не разобралось.
+  // Название тогда берём из карточки, а роль у вступившего — подписчик.
+  const name = (payload && payload.name) || channel.name;
+  addChannel(chatId, name, (payload && payload.role) || "member");
+
+  // Окно закрыли, пока шёл запрос, — человек уже занят другим, и выдёргивать
+  // его в канал не стоит. Строка в списке и так появилась.
+  if (!findDialogEl.open) {
+    toast("Вы вступили в канал «" + name + "»");
+    return;
+  }
+
+  findDialogEl.close();
+  openConversation(channelKey(chatId), name, chatId);
+}
+
+// --- удаление переписки ---
+
+const deleteDialogEl = document.getElementById("delete-dialog");
+const deleteFormEl = document.getElementById("delete-form");
+const deleteTextEl = document.getElementById("delete-text");
+const deleteForBothEl = document.getElementById("delete-for-both");
+const deleteErrorEl = document.getElementById("delete-error");
+const cancelDeleteEl = document.getElementById("cancel-delete");
+const confirmDeleteEl = document.getElementById("confirm-delete");
+
+// Чат запоминаем на открытии окна, а дальше работаем только по id: пока идёт
+// запрос, окно можно закрыть по Esc и уйти в другой диалог.
+let deleteChatId = null;
+let deleting = false;
+
+// Только в личке и только когда чат уже есть. Группам и каналам эти ручки
+// отвечают 400 (docs/api.md), а у лички без чата удалять нечего.
+function syncDeleteButton() {
+  deleteChatEl.hidden = !(currentKey && !isGroup(currentKey) && !isChannel(currentKey) && chatIdByKey.has(currentKey));
+}
+
+deleteChatEl.addEventListener("click", () => {
+  const chatId = chatIdByKey.get(currentKey);
+  if (chatId === undefined) return;
+  deleteChatId = chatId;
+
+  // Сброс на открытии, как у окон группы и канала. Галочка всегда снята:
+  // необратимое «у обоих» должно быть выбором, а не тем, что осталось с
+  // прошлого раза.
+  deleteForBothEl.checked = false;
+  syncDeleteText();
+  hideError(deleteErrorEl);
+  confirmDeleteEl.disabled = deleting;
+
+  deleteDialogEl.showModal();
+});
+
+cancelDeleteEl.addEventListener("click", () => deleteDialogEl.close());
+
+deleteForBothEl.addEventListener("change", syncDeleteText);
+
+// Чем отличаются варианты, пишем прямо в окне: по одной галочке не понять,
+// что без неё у собеседника всё останется.
+function syncDeleteText() {
+  deleteTextEl.textContent = deleteForBothEl.checked
+    ? "Переписка исчезнет у вас обоих. Отменить это нельзя."
+    : "Сообщения исчезнут только у вас, у собеседника переписка останется.";
+}
+
+deleteFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  // Флаг, а не вид кнопки — как у создания группы: Enter отправляет форму и мимо неё.
+  if (deleting) return;
+
+  const chatId = deleteChatId;
+  const forBoth = deleteForBothEl.checked;
+
+  hideError(deleteErrorEl);
+  deleting = true;
+  confirmDeleteEl.disabled = true;
+
+  let response = null;
+  try {
+    response = await fetch("/chats/" + chatId + (forBoth ? "/delete" : "/clear"), { method: "POST" });
+  } catch (err) {
+    console.error(err);
+    failDelete("Нет связи с сервером");
+    return;
+  }
+
+  // 404 — чата уже нет: собеседник успел удалить его у обоих. Чего бы мы ни
+  // хотели, итог тот же, что после delete, — так и показываем.
+  if (response.status === 404) {
+    finishDelete();
+    removeChat(chatId);
+    return;
+  }
+
+  if (!response.ok) {
+    failDelete("Не удалось удалить переписку (" + response.status + ")");
+    return;
+  }
+
+  finishDelete();
+
+  if (forBoth) {
+    removeChat(chatId);
+    return;
+  }
+
+  const payload = await response.json().catch(() => null);
+  clearChat(chatId, payload ? Number(payload.up_to_message_id) : NaN);
+});
+
+function finishDelete() {
+  deleting = false;
+  confirmDeleteEl.disabled = false;
+  deleteDialogEl.close();
+}
+
+// Окно не закрываем: человек решил удалить, и повторить ему проще отсюда.
+function failDelete(text) {
+  deleting = false;
+  showError(deleteErrorEl, text);
+  confirmDeleteEl.disabled = false;
+}
+
+// Чат удалён у обоих: ответ на свой delete или кадр chat_removed — с этого
+// устройства, с другого или от собеседника. На своё удаление приходят и ответ,
+// и кадр, поэтому второй вызов ничего не делает.
+function removeChat(chatId) {
+  const key = keyByChat.get(chatId);
+  if (key === undefined) return;
+
+  removedChats.add(chatId);
+
+  // Связку забываем: следующее сообщение собеседнику уйдёт по peer_id и заведёт
+  // новый чат, а подгрузка истории для него начнётся с чистого листа.
+  chatIdByKey.delete(key);
+  keyByChat.delete(chatId);
+  paging.delete(key);
+  history.set(key, []);
+
+  const button = itemByKey(key);
+  if (button) button.querySelector(".unread").hidden = true;
+
+  if (currentKey !== key) return;
+
+  currentChatId = null;
+  syncDeleteButton();
+  renderHistory(key);
+  note("Переписка удалена");
+}
+
+// История очищена у меня: ответ на свой clear или кадр chat_cleared с другого
+// моего устройства. Собеседника это не касается, чат остаётся тем же.
+function clearChat(chatId, upTo) {
+  const key = keyByChat.get(chatId);
+  if (key === undefined) return;
+
+  // Без границы стираем всё подтверждённое. Лучше на время потерять с экрана
+  // сообщение, пришедшее в момент очистки (оно вернётся со свежей пачкой при
+  // следующем открытии), чем оставить то, что сервер уже стёр.
+  if (!Number.isFinite(upTo)) upTo = Infinity;
+
+  // Ровно то, что стёр сервер: всё новее границы остаётся. Неподтверждённые
+  // свои — тоже, они новее всего. Заметки уходят вместе со старой историей, к
+  // которой относились. Заодно это делает повторный вызов безвредным: на свой
+  // clear приходят и ответ, и кадр, а заметка останется одна.
+  history.set(key, (history.get(key) || []).filter(
+    (message) => message.id === undefined ? message.state === "sending" || message.state === "failed" : message.id > upTo));
+
+  const button = itemByKey(key);
+  if (button) button.querySelector(".unread").hidden = true;
+
+  if (currentKey !== key) return;
+
+  renderHistory(key);
+  note("История очищена");
+}
+
+// --- удаление сообщения ---
+
+const messageDeleteDialogEl = document.getElementById("message-delete-dialog");
+const messageDeleteFormEl = document.getElementById("message-delete-form");
+const messageDeleteErrorEl = document.getElementById("message-delete-error");
+const cancelMessageDeleteEl = document.getElementById("cancel-message-delete");
+const confirmMessageDeleteEl = document.getElementById("confirm-message-delete");
+
+// Чат и сообщение запоминаем на открытии окна, а дальше работаем только по id:
+// пока идёт запрос, окно можно закрыть по Esc и уйти в другой диалог.
+let messageDeleteTarget = null;
+let deletingMessage = false;
+
+// Кнопка есть у того, что дошло до сервера. В личке и в группе это свои
+// сообщения: роли в группе фронт не знает, а права админа и владельца проверяет
+// сервер. В канале владелец и админ видят её на всех постах, а ролей авторов
+// фронт не знает: на посте владельца сервер ответит 403, и текст покажется в окне.
+function canDeleteMessage(key, message) {
+  if (message.id === undefined) return false;
+  if (isChannel(key)) return canPost(key);
+  return message.kind === "mine";
+}
+
+function unpickMessages() {
+  for (const el of messagesEl.querySelectorAll(".msg.picked")) el.classList.remove("picked");
+}
+
+// Клик по пузырю выбирает его и показывает «Удалить», повторный — снимает выбор.
+// Ссылка на картинку и «Повторить» живут своей жизнью и пузырь не выбирают.
+messagesEl.addEventListener("click", (event) => {
+  const li = event.target.closest(".msg.deletable");
+
+  if (li && event.target.closest(".remove")) {
+    askDeleteMessage(Number(li.dataset.mid));
+    return;
+  }
+
+  if (event.target.closest("a, button")) return;
+
+  const wasPicked = li !== null && li.classList.contains("picked");
+  unpickMessages();
+  if (!li || wasPicked) return;
+
+  li.classList.add("picked");
+  li.scrollIntoView({ block: "nearest" });
+});
+
+function askDeleteMessage(messageId) {
+  const chatId = chatIdByKey.get(currentKey);
+  if (chatId === undefined) return;
+  messageDeleteTarget = { chatId: chatId, messageId: messageId };
+
+  hideError(messageDeleteErrorEl);
+  confirmMessageDeleteEl.disabled = false;
+  cancelMessageDeleteEl.disabled = false;
+
+  messageDeleteDialogEl.showModal();
+}
+
+cancelMessageDeleteEl.addEventListener("click", () => messageDeleteDialogEl.close());
+
+// Пока запрос в пути, окно не закрыть: иначе ответ пришёл бы в закрытое окно,
+// а ошибку никто не увидел бы, или закрыл бы окно, открытое уже для другого
+// сообщения. Esc отменяем; повторный Esc Chrome может пропустить мимо cancel,
+// поэтому закрытое окно возвращаем.
+messageDeleteDialogEl.addEventListener("cancel", (event) => {
+  if (deletingMessage) event.preventDefault();
+});
+messageDeleteDialogEl.addEventListener("close", () => {
+  if (deletingMessage) messageDeleteDialogEl.showModal();
+});
+
+messageDeleteFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  // Флаг, а не вид кнопки — как у удаления переписки: Enter отправляет форму и мимо неё.
+  if (deletingMessage || !messageDeleteTarget) return;
+
+  const { chatId, messageId } = messageDeleteTarget;
+
+  hideError(messageDeleteErrorEl);
+  deletingMessage = true;
+  confirmMessageDeleteEl.disabled = true;
+  cancelMessageDeleteEl.disabled = true;
+
+  let response = null;
+  try {
+    response = await fetch("/chats/" + chatId + "/messages/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id: messageId }),
+    });
+  } catch (err) {
+    console.error(err);
+    failDeleteMessage("Нет связи с сервером");
+    return;
+  }
+
+  // 404 — сообщения уже нет: его успели удалить с другого устройства или это
+  // сделал админ. Итог тот же, что после 204.
+  if (response.status === 204 || response.status === 404) {
+    deletingMessage = false;
+    confirmMessageDeleteEl.disabled = false;
+    cancelMessageDeleteEl.disabled = false;
+    messageDeleteDialogEl.close();
+    removeMessage(chatId, messageId);
+    return;
+  }
+
+  // Остальное — 403 и сбои — показываем текстом сервера; пузырь остаётся.
+  const payload = await response.json().catch(() => null);
+  failDeleteMessage((payload && payload.error) || "Не удалось удалить сообщение (" + response.status + ")");
+});
+
+// Окно не закрываем: человек решил удалить, и повторить ему проще отсюда.
+function failDeleteMessage(text) {
+  deletingMessage = false;
+  showError(messageDeleteErrorEl, text);
+  confirmMessageDeleteEl.disabled = false;
+  cancelMessageDeleteEl.disabled = false;
+}
+
+// Сообщение удалено: ответ на своё удаление или кадр message_deleted — с этого
+// устройства, с другого или от админа. На своё удаление приходят и ответ, и
+// кадр, поэтому повторный вызов ничего не делает.
+function removeMessage(chatId, messageId) {
+  deletedMessageIds.add(messageId);
+
+  const key = keyByChat.get(chatId);
+  if (key === undefined) return;
+
+  const entries = history.get(key) || [];
+  const kept = entries.filter((message) => message.id !== messageId);
+
+  if (kept.length !== entries.length) {
+    history.set(key, kept);
+
+    // Курсор подгрузки не должен уехать вперёд, если стёрли самое старое из
+    // загруженного. Только для того, что было в ленте: иначе граница могла бы
+    // перепрыгнуть через ещё не загруженные сообщения.
+    const state = pageState(key);
+    state.floor = state.floor === null ? messageId : Math.min(state.floor, messageId);
+  }
+
+  if (currentKey !== key) return;
+
+  const el = messagesEl.querySelector('[data-mid="' + CSS.escape(String(messageId)) + '"]');
+  if (el) el.remove();
+}
+</script>
+
+</body>
+</html>

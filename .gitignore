@@ -1,3 +1,9 @@
-.idea
+.idea/
 /docs/
 .env
+.env.*
+!.env.example
+!.env.sample
+/data/
+/bin/
+/coverage.out
